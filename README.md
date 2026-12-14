@@ -69,4 +69,8 @@ L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 [LVGL](https://lvgl.io/), [Arduino_GFX](https://github.com/moononournation/Arduino_GFX), [ArduinoJson](https://arduinojson.org/), [pioarduino](https://github.com/pioarduino/platform-espressif32), [Avalonia](https://avaloniaui.net/) et [SkiaSharp](https://github.com/mono/SkiaSharp). Police [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL OFL 1.1). Plusieurs icônes viennent de [Feather](https://feathericons.com/) (MIT).
 
+## Licence
+
+[MIT](LICENSE) — fait par SOSMika.
+
 ESP32 Deck n'est affilié ni à Elgato, ni à OBS Studio, ni à Guition.

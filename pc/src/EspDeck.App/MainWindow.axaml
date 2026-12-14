@@ -109,10 +109,11 @@
     <!-- Journal -->
     <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
       <StackPanel>
-        <Grid ColumnDefinitions="Auto,*" Margin="10,4">
+        <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,4">
           <ToggleButton Content="Journal" IsChecked="{Binding IsLogOpen}" CornerRadius="6" Padding="10,4" FontSize="12" />
           <TextBlock Grid.Column="1" Text="{Binding LastLog}" Classes="muted" TextWrapping="NoWrap"
                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" />
+          <TextBlock Grid.Column="2" Text="{Binding Credit}" FontSize="11" Foreground="#5b6370" VerticalAlignment="Center" Margin="0,0,6,0" />
         </Grid>
         <ListBox ItemsSource="{Binding LogLines}" IsVisible="{Binding IsLogOpen}" Height="150" Background="#0b0d10">
           <ListBox.Styles>
@@ -294,6 +295,8 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <TextBlock Grid.Row="4" Text="fait par SOSMika" FontSize="14" Foreground="#4b5360"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,7,16,0" />
                 <ItemsControl Grid.Row="4" ItemsSource="{Binding Editor.PageDots}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>

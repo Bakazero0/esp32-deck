@@ -22,7 +22,7 @@ static const char *FW_VERSION = "0.3.1-test-crash";
 #elif DECK_TEST_FAIL == 2
 static const char *FW_VERSION = "0.3.1-test-silent";
 #else
-static const char *FW_VERSION = "0.3.1";
+static const char *FW_VERSION = "0.3.2";
 #endif
 static const uint32_t PC_TIMEOUT_MS = 6000;
 

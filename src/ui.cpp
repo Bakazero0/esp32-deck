@@ -29,6 +29,7 @@ static const uint32_t C_ALERT_BG = 0x3a1416;
 static const uint32_t C_ALERT_TEXT = 0xfecaca;
 static const uint32_t C_CONNECTED = 0x22c55e;
 static const uint32_t C_DOT_OFF = 0x343a44;
+static const uint32_t C_CREDIT = 0x4b5360;
 
 static const char *CONFIG_PATH = "/config.json";
 
@@ -390,6 +391,12 @@ void begin() {
   lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_column(dots, 6, 0);
+
+  lv_obj_t *credit = lv_label_create(scr);
+  lv_obj_set_style_text_font(credit, &deck_font_14, 0);
+  lv_obj_set_style_text_color(credit, lv_color_hex(C_CREDIT), 0);
+  lv_label_set_text(credit, "fait par SOSMika");
+  lv_obj_align(credit, LV_ALIGN_BOTTOM_RIGHT, -16, -11);
 
   emptyMsg = lv_label_create(scr);
   lv_obj_set_style_text_color(emptyMsg, lv_color_hex(C_MUTED), 0);

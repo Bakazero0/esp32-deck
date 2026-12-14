@@ -50,6 +50,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public ObservableCollection<string> LogLines { get; } = [];
     public string ProfileFolder => _store.Folder;
+    public static string Credit { get; } = $"v{typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)} · fait par SOSMika";
     public bool IsProfileBroken => Editor is null && ProfileError is not null;
 
     /// <summary>Sans appareil, le profil est seulement enregistré ; il partira à la prochaine connexion.</summary>
