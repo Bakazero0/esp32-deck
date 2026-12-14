@@ -41,6 +41,13 @@ public static class PlatformServices
         return ports.OrderBy(p => p.Length).ThenBy(p => p, StringComparer.Ordinal).ToList();
     }
 
+    /// <summary>Ports où une carte à puce CH340 est branchée, qu'elle contienne ou non le firmware du deck.</summary>
+    public static IReadOnlyList<string> BoardPorts()
+    {
+        var ports = CandidatePorts();
+        return OperatingSystem.IsWindows() ? ports.Intersect(WindowsUsbPorts.Ch340(), StringComparer.OrdinalIgnoreCase).ToList() : ports;
+    }
+
     // Sans prise en charge, l'action se contente de lancer le programme
     private sealed class UnsupportedWindowActivator : IWindowActivator
     {

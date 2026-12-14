@@ -98,6 +98,11 @@ public partial class App : Application
     private async Task QuitAsync(Action? beforeExit)
     {
         if (_quitting) return;
+        if (_viewModel?.Installer.IsRunning == true)
+        {
+            ShowWindow(); // une carte est en cours d'écriture
+            return;
+        }
         _quitting = true;
         try
         {

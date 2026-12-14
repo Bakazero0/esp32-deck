@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.InstallWindow"
+        x:DataType="app:InstallViewModel"
+        Title="Installer une carte"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="500" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="18">
+    <StackPanel Spacing="18" IsEnabled="{Binding !IsRunning}">
+      <StackPanel Spacing="8">
+        <TextBlock Text="CARTE" Classes="section" />
+        <Grid ColumnDefinitions="140,10,Auto">
+          <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding Port}" PlaceholderText="Aucun port" HorizontalAlignment="Stretch" />
+          <Button Grid.Column="2" Content="Actualiser" Click="OnRefresh" />
+        </Grid>
+        <TextBlock Classes="muted" Text="Uniquement une Guition ESP32-4848S040. Sur un autre modèle, l'écran ne fonctionnerait pas." />
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Text="À INSTALLER" Classes="section" Margin="0,0,0,4" />
+        <RadioButton GroupName="source" Content="Le firmware ESP32 Deck (dernière version)" IsChecked="{Binding InstallDeck}" />
+        <RadioButton x:Name="Restore" GroupName="source" Content="Une sauvegarde de la carte" IsChecked="{Binding !InstallDeck, Mode=OneWay}" />
+        <Grid ColumnDefinitions="Auto,*" Margin="28,2,0,0" IsVisible="{Binding !InstallDeck}">
+          <Button Content="Choisir…" Click="OnChooseFile" />
+          <TextBlock Grid.Column="1" Text="{Binding RestoreName}" Classes="muted" VerticalAlignment="Center" Margin="10,0,0,0"
+                     TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </Grid>
+      </StackPanel>
+
+      <StackPanel Spacing="4">
+        <TextBlock Classes="error" Text="Tout ce que contient la carte sera remplacé." />
+        <CheckBox x:Name="BackupBox" Content="Sauvegarder d'abord son contenu (environ 4 minutes)" IsChecked="{Binding BackupFirst}" />
+        <TextBlock Classes="muted" Margin="28,0,0,0" Text="Le fichier (16 Mo) peut contenir des mots de passe Wi-Fi : ne le partagez pas." IsVisible="{Binding BackupFirst}" />
+      </StackPanel>
+    </StackPanel>
+
+    <StackPanel Spacing="10">
+      <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsRunning}" />
+      <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" Classes.error="{Binding IsError}"
+                 IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+      <Button Content="Annuler" Click="OnCancel" IsVisible="{Binding CanCancel}" />
+      <Button Content="Fermer" IsCancel="True" Click="OnClose" IsVisible="{Binding !IsRunning}" />
+      <Button x:Name="StartButton" Classes="primary" Content="Installer" Click="OnStart" IsEnabled="{Binding CanStart}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

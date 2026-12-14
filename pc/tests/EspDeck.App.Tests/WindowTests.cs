@@ -114,6 +114,53 @@ public sealed class WindowTests : IDisposable
         Assert.False(Named<Border>(window, "UpdateBanner").IsVisible);
     }, CancellationToken.None);
 
+    [Fact]
+    public Task InstallWindow_ProposedForUnknownBoard() => Run((window, vm) =>
+    {
+        Assert.False(Named<StackPanel>(window, "UnknownBoard").IsVisible);
+        vm.IsUnknownBoard = true;
+        Shot(window, "10-carte-inconnue");
+        Assert.True(Named<StackPanel>(window, "UnknownBoard").IsVisible);
+
+        var install = new InstallWindow { DataContext = vm.Installer };
+        install.Show();
+        vm.Installer.Ports = ["COM5"];
+        vm.Installer.Port = "COM5";
+        Shot(install, "11-installer");
+        Assert.True(Named<Button>(install, "StartButton").IsEffectivelyEnabled);
+
+        Click(install, Named<RadioButton>(install, "Restore"));
+        Assert.False(vm.Installer.InstallDeck);
+        Assert.False(Named<Button>(install, "StartButton").IsEffectivelyEnabled); // pas encore de fichier
+        vm.Installer.RestoreFile = @"C:\dossier\carte.bin";
+        Shot(install, "12-restaurer");
+        Assert.True(Named<Button>(install, "StartButton").IsEffectivelyEnabled);
+
+        vm.Installer.IsRunning = true;
+        install.Close();
+        Assert.True(install.IsVisible); // pas de fermeture pendant l'écriture
+        vm.Installer.IsRunning = false;
+        install.Close();
+        Assert.False(install.IsVisible);
+    });
+
+    [Fact]
+    public Task Install_RefusesBadFile_WithoutOpeningThePort() => Session.Dispatch(async () =>
+    {
+        Directory.CreateDirectory(_folder);
+        var bad = Path.Combine(_folder, "photo.bin");
+        await File.WriteAllBytesAsync(bad, new byte[100_000]);
+        bool opened = false;
+        var vm = new InstallViewModel(new EspDeck.Core.DeckService(() => new Profile(), null!), null!,
+            _ => { opened = true; throw new InvalidOperationException(); }, _ => { })
+        { Port = "COM5", InstallDeck = false, RestoreFile = bad };
+        await vm.RunAsync(null);
+        Assert.False(opened);
+        Assert.True(vm.IsError);
+        Assert.Contains("n'a pas été modifiée", vm.Message);
+        Assert.True(vm.CanStart);
+    }, CancellationToken.None);
+
     private sealed class NewerApp : IAppUpdater
     {
         public Task<string?> CheckAsync() => Task.FromResult<string?>("0.5.0");

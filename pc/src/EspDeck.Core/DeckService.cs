@@ -9,7 +9,8 @@ namespace EspDeck.Core;
 
 public enum DeckState { Searching, Syncing, Connected, Updating }
 
-public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? Info = null);
+/// <param name="UnknownBoard">Une carte est branchée mais ne répond pas comme un deck.</param>
+public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? Info = null, bool UnknownBoard = false);
 
 /// <summary>
 /// Trouve l'appareil, garde la connexion (PING toutes les 2 s), lui envoie le profil
@@ -30,7 +31,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         public DateTime Deadline { get; set; }
     }
 
-    private readonly CancellationTokenSource _cts = new();
+    private CancellationTokenSource _cts = new();
     private Task? _loop;
     private volatile bool _syncRequested;
     private FirmwareJob? _firmware;  // mise à jour demandée, pas encore commencée
@@ -48,7 +49,25 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     public event Action<DeckStatus>? StatusChanged;
     public event Action<string>? Log;
 
-    public void Start() => _loop ??= Task.Run(() => RunAsync(_cts.Token));
+    public void Start()
+    {
+        if (_loop is not null) return;
+        _cts = new CancellationTokenSource();
+        _loop = Task.Run(() => RunAsync(_cts.Token));
+    }
+
+    /// <summary>Se déconnecte et libère le port série, jusqu'au prochain <see cref="Start"/>.</summary>
+    /// <returns>False si le service ne tournait pas.</returns>
+    public async Task<bool> StopAsync()
+    {
+        if (_loop is not { } loop) return false;
+        await _cts.CancelAsync();
+        await loop;
+        _cts.Dispose();
+        _loop = null;
+        SetStatus(new DeckStatus(DeckState.Searching));
+        return true;
+    }
 
     /// <summary>Renvoie le profil à l'appareil (après une modification).</summary>
     public void RequestSync() => _syncRequested = true;
@@ -74,10 +93,14 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         {
             await ConnectLoopAsync(ct);
         }
+        catch (OperationCanceledException)
+        {
+            // arrêt demandé
+        }
         finally
         {
-            _firmware?.Done.TrySetCanceled();
-            _rebooting?.Done.TrySetCanceled();
+            Interlocked.Exchange(ref _firmware, null)?.Done.TrySetCanceled();
+            Interlocked.Exchange(ref _rebooting, null)?.Done.TrySetCanceled();
         }
     }
 
@@ -85,10 +108,12 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     {
         while (!ct.IsCancellationRequested)
         {
-            SetStatus(new DeckStatus(_rebooting is null ? DeckState.Searching : DeckState.Updating));
+            SetStatus(_rebooting is null ? new DeckStatus(DeckState.Searching, UnknownBoard: _status.UnknownBoard) : new DeckStatus(DeckState.Updating));
             var found = await FindDeviceAsync(ct);
             if (found is null)
             {
+                if (_rebooting is null && !ct.IsCancellationRequested)
+                    SetStatus(new DeckStatus(DeckState.Searching, UnknownBoard: PlatformServices.BoardPorts().Count > 0));
                 if (_rebooting is { } lost && DateTime.UtcNow > lost.Deadline)
                 {
                     _rebooting = null;
@@ -206,16 +231,21 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 continue; // port occupé ou absent
             }
 
+            bool isDeck = false;
             try
             {
                 var info = await new DeckClient(link).HelloAsync(attempts: 2, TimeSpan.FromMilliseconds(500), ct);
-                if (info.Board == "4848S040") return (link, info);
+                isDeck = info.Board == "4848S040";
+                if (isDeck) return (link, info);
             }
             catch (DeckException)
             {
                 // pas notre appareil
             }
-            link.Dispose();
+            finally
+            {
+                if (!isDeck) link.Dispose();
+            }
         }
         return null;
     }
@@ -338,10 +368,5 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         try { await Task.Delay(delay, ct); } catch (OperationCanceledException) { }
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _cts.CancelAsync();
-        if (_loop is not null) await _loop;
-        _cts.Dispose();
-    }
+    public async ValueTask DisposeAsync() => await StopAsync();
 }

@@ -95,6 +95,7 @@
                 <Separator />
                 <MenuItem Header="Lancer au démarrage de Windows" ToggleType="CheckBox" IsChecked="{Binding AutoStart, Mode=TwoWay}"
                           IsVisible="{Binding CanAutoStart}" />
+                <MenuItem Header="Installer ou restaurer une carte…" Click="OnInstall" />
                 <MenuItem Header="Rechercher des mises à jour" Command="{Binding Updates.CheckNowCommand}" />
               </MenuFlyout>
             </Button.Flyout>
@@ -171,6 +172,10 @@
                     <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
                   </StackPanel>
                   <TextBlock Text="{Binding DeviceText}" Classes="muted" />
+                  <StackPanel x:Name="UnknownBoard" IsVisible="{Binding IsUnknownBoard}" Spacing="8" Margin="0,6,0,0">
+                    <TextBlock Classes="muted" Text="Une carte est branchée, mais elle n'a pas le firmware ESP32 Deck." />
+                    <Button Classes="primary" Content="Installer le firmware…" Click="OnInstall" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  </StackPanel>
                   <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                     <TextBlock Text="Luminosité" Classes="muted" />
                     <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Editor.Brightness, StringFormat={}{0} %, FallbackValue=''}" />

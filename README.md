@@ -30,20 +30,11 @@ Lancez `EspDeck-win-Setup.exe`. Il n'est pas signé, donc Windows peut afficher 
 
 ### 2. La carte, la première fois
 
-⚠️ Cette étape efface le programme que contient la carte. Pour pouvoir y revenir, sauvegardez-le d'abord. Les commandes demandent [Python](https://www.python.org/) ; remplacez `COM5` par votre port.
+Branchez la carte et ouvrez le logiciel. Elle n'a pas encore le bon firmware : cliquez sur **Installer le firmware…**.
 
-```
-python -m pip install esptool
-python -m esptool --chip esp32s3 --port COM5 --baud 921600 read_flash 0 0x1000000 sauvegarde.bin
-```
+⚠️ L'installation remplace tout ce que contient la carte. Le logiciel propose donc d'en faire d'abord une sauvegarde, ce qui prend environ 4 minutes. Gardez ce fichier pour vous : il peut contenir des mots de passe Wi-Fi.
 
-Installez ensuite le firmware, fichier `esp32-deck-firmware-…-complet.bin` de la [dernière version](https://github.com/Bakazero0/esp32-deck/releases/latest) :
-
-```
-python -m esptool --chip esp32s3 --port COM5 --baud 921600 write_flash 0 esp32-deck-firmware-0.4.0-complet.bin
-```
-
-Ouvrez le logiciel : la carte est détectée automatiquement.
+La carte est ensuite reconnue automatiquement. Pour lui rendre son contenu d'origine : menu **•••** → **Installer ou restaurer une carte…** → **Une sauvegarde de la carte**.
 
 ## Mises à jour
 
@@ -89,7 +80,7 @@ L'historique des versions est dans [CHANGELOG.md](CHANGELOG.md).
 
 ## Remerciements
 
-[LVGL](https://lvgl.io/), [Arduino_GFX](https://github.com/moononournation/Arduino_GFX), [ArduinoJson](https://arduinojson.org/), [pioarduino](https://github.com/pioarduino/platform-espressif32), [Avalonia](https://avaloniaui.net/) et [SkiaSharp](https://github.com/mono/SkiaSharp). Police [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL OFL 1.1). Plusieurs icônes viennent de [Feather](https://feathericons.com/) (MIT).
+[LVGL](https://lvgl.io/), [Arduino_GFX](https://github.com/moononournation/Arduino_GFX), [ArduinoJson](https://arduinojson.org/), [pioarduino](https://github.com/pioarduino/platform-espressif32), [Avalonia](https://avaloniaui.net/) et [SkiaSharp](https://github.com/mono/SkiaSharp). La lecture et l'écriture des cartes utilisent [esp-flasher-stub](https://github.com/espressif/esp-flasher-stub) d'Espressif (Apache 2.0 ou MIT). Police [Montserrat](https://github.com/JulietaUla/Montserrat) (SIL OFL 1.1). Plusieurs icônes viennent de [Feather](https://feathericons.com/) (MIT).
 
 ## Licence
 

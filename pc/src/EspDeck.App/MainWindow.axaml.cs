@@ -156,6 +156,11 @@ public partial class MainWindow : Window
 
     private void OnObsSettings(object? sender, RoutedEventArgs e) => new ObsWindow { DataContext = ViewModel }.ShowDialog(this);
 
+    private void OnInstall(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm) new InstallWindow { DataContext = vm.Installer }.ShowDialog(this);
+    }
+
     private void OnAddPage(object? sender, RoutedEventArgs e)
     {
         Editor?.AddPageCommand.Execute(null);

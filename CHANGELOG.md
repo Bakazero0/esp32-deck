@@ -2,6 +2,15 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.5.0
+
+### Logiciel
+
+- Installation du firmware sur une carte neuve directement depuis l'application, sans Python ni ligne de commande. Elle est proposée quand une carte branchée n'a pas le firmware ESP32 Deck.
+- Sauvegarde du contenu de la carte avant l'installation, et retour à une sauvegarde.
+
+Le firmware reste en version 0.4.0.
+
 ## 0.4.0
 
 Première version publique.

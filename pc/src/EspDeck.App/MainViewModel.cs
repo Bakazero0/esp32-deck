@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EspDeck.Core;
 using EspDeck.Core.Actions;
+using EspDeck.Core.Flashing;
 using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Platform;
@@ -60,6 +61,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public UpdatesViewModel Updates { get; }
 
+    /// <summary>Installation du firmware sur une carte, choisie par l'utilisateur.</summary>
+    public InstallViewModel Installer { get; }
+
+    /// <summary>Une carte est branchée mais n'a pas le firmware du deck.</summary>
+    [ObservableProperty] private bool _isUnknownBoard;
+
     public MainViewModel(ProfileStore? store = null, IAppUpdater? updater = null)
     {
         _store = store ?? new ProfileStore();
@@ -69,7 +76,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _deck = new DeckService(() => _profile, _actions, () => _obs.State);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
-        Updates = new UpdatesViewModel(updater, new FirmwareFeed(http, UpdateAddresses.Files), _deck.UpdateFirmwareAsync, AddLog);
+        var feed = new FirmwareFeed(http, UpdateAddresses.Files);
+        Installer = new InstallViewModel(_deck, feed, port => new SerialFlashPort(port), AddLog);
+        Updates = new UpdatesViewModel(updater, feed, _deck.UpdateFirmwareAsync, AddLog);
         _deck.StatusChanged += status => Dispatcher.UIThread.Post(() => ShowStatus(status));
         _deck.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
         _obs.StateChanged += state => Dispatcher.UIThread.Post(() => ShowObs(state));
@@ -284,6 +293,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             DeckState.Updating => ("Mise à jour du firmware…", BusyBrush),
             _ => ("Recherche de l'appareil…", OfflineBrush),
         };
+        IsUnknownBoard = status.UnknownBoard;
         IsConnected = status.State is DeckState.Connected or DeckState.Syncing;
         // Pendant le redémarrage qui suit une mise à jour, on garde la dernière version connue
         if (status.Info is not null || status.State == DeckState.Searching) Updates.ShowDevice(status.Info);

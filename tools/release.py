@@ -87,9 +87,11 @@ def main():
         sys.exit("firmware trop gros pour sa partition")
     name = f"esp32-deck-firmware-{fw_version}"
     (out / f"{name}.bin").write_bytes(image)
-    shutil.copy(FIRMWARE / "firmware.factory.bin", out / f"{name}-complet.bin")
+    full = (FIRMWARE / "firmware.factory.bin").read_bytes()
     manifest = {"version": fw_version, "board": "4848S040", "proto": fw_proto, "file": f"{name}.bin",
-                "size": len(image), "sha256": hashlib.sha256(image).hexdigest()}
+                "size": len(image), "sha256": hashlib.sha256(image).hexdigest(),
+                "full": {"file": f"{name}-complet.bin", "size": len(full), "sha256": hashlib.sha256(full).hexdigest()}}
+    (out / f"{name}-complet.bin").write_bytes(full)
     (out / "firmware.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     # Logiciel
