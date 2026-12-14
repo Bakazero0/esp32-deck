@@ -32,6 +32,8 @@ static const uint32_t C_DOT_OFF = 0x343a44;
 static const uint32_t C_CREDIT = 0x4b5360;
 
 static const char *CONFIG_PATH = "/config.json";
+static const char *APP_URL = "https://github.com/Bakazero0/esp32-deck";
+static const char *APP_ADDRESS = "github.com/Bakazero0/esp32-deck";
 
 // --- Configuration ---
 struct ButtonCfg {
@@ -239,6 +241,68 @@ static void applyLook(Tile &t) {
   }
 }
 
+// --- Ecran d'aide : ou trouver l'application PC ---
+static lv_obj_t *helpPanel = nullptr;
+
+static void hideHelp() {
+  if (helpPanel) lv_obj_del_async(helpPanel);  // parfois appele depuis son propre bouton
+  helpPanel = nullptr;
+}
+
+static lv_obj_t *helpText(const char *text, uint32_t color, const lv_font_t *font) {
+  lv_obj_t *label = lv_label_create(helpPanel);
+  lv_obj_set_style_text_font(label, font, 0);
+  lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_text(label, text);
+  return label;
+}
+
+static void showHelp() {
+  if (helpPanel || connected) return;
+  helpPanel = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(helpPanel);
+  lv_obj_set_size(helpPanel, 480, 480);
+  lv_obj_set_style_bg_color(helpPanel, lv_color_hex(C_BG), 0);
+  lv_obj_set_style_bg_opa(helpPanel, LV_OPA_COVER, 0);
+  lv_obj_add_flag(helpPanel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(helpPanel, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_flex_flow(helpPanel, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(helpPanel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(helpPanel, 16, 0);
+
+  helpText("Aucun PC connecté", C_TEXT, &deck_font_16);
+  helpText("Lancez ESP32 Deck sur l'ordinateur,\nou installez-le depuis cette adresse :", C_MUTED, &deck_font_14);
+
+  // Fond blanc avec marge : necessaire pour que les telephones reconnaissent le code
+  lv_obj_t *frame = lv_obj_create(helpPanel);
+  lv_obj_remove_style_all(frame);
+  lv_obj_set_size(frame, 204, 204);
+  lv_obj_set_style_radius(frame, 10, 0);
+  lv_obj_set_style_bg_color(frame, lv_color_white(), 0);
+  lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
+  lv_obj_t *qr = lv_qrcode_create(frame, 172, lv_color_black(), lv_color_white());
+  lv_qrcode_update(qr, APP_URL, strlen(APP_URL));
+  lv_obj_center(qr);
+
+  helpText(APP_ADDRESS, C_TEXT, &deck_font_16);
+
+  if (current < 0) return;  // sans configuration, il n'y a rien a montrer derriere
+  lv_obj_t *back = lv_obj_create(helpPanel);
+  lv_obj_remove_style_all(back);
+  lv_obj_set_size(back, 140, 48);
+  lv_obj_set_style_radius(back, 12, 0);
+  lv_obj_set_style_bg_color(back, lv_color_hex(C_TILE), 0);
+  lv_obj_set_style_bg_color(back, lv_color_hex(C_TILE_PRESSED), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(back, LV_OPA_COVER, 0);
+  lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(back, [](lv_event_t *) { hideHelp(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t *label = lv_label_create(back);
+  lv_obj_set_style_text_color(label, lv_color_hex(C_LABEL), 0);
+  lv_label_set_text(label, LV_SYMBOL_LEFT " Retour");
+  lv_obj_center(label);
+}
+
 static void sendButton(const ButtonCfg &cfg, const char *ev) {
   JsonDocument doc;
   doc["page"] = pages[current].id;
@@ -257,6 +321,10 @@ static void tileEvent(lv_event_t *e) {
   }
   if (!t.cfg->nav.isEmpty()) {  // dossier : navigation locale
     if (code == LV_EVENT_CLICKED) requestPage(findPage(t.cfg->nav));
+    return;
+  }
+  if (!connected) {  // l'action ne peut pas s'executer : on explique pourquoi
+    if (code == LV_EVENT_SHORT_CLICKED) showHelp();
     return;
   }
   switch (code) {
@@ -376,6 +444,9 @@ void begin() {
   lv_obj_set_style_text_font(statusLabel, &deck_font_14, 0);
   lv_obj_set_style_text_color(statusLabel, lv_color_hex(C_MUTED), 0);
   lv_obj_align(statusLabel, LV_ALIGN_RIGHT_MID, 0, 0);
+  lv_obj_add_flag(statusLabel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(statusLabel, 12);
+  lv_obj_add_event_cb(statusLabel, [](lv_event_t *) { showHelp(); }, LV_EVENT_CLICKED, nullptr);
 
   grid = lv_obj_create(scr);
   lv_obj_remove_style_all(grid);
@@ -416,6 +487,7 @@ void reload() {
   int start = findPage(startPage);
   current = start >= 0 ? start : (pages.empty() ? -1 : 0);
   render();
+  if (current < 0) showHelp();
   if (lit) display::setBrightness(brightness);
 }
 
@@ -487,7 +559,10 @@ bool showPage(const char *id) {
 
 void setConnected(bool value) {
   connected = value;
-  if (!connected) {
+  if (connected) {
+    hideHelp();
+  } else {
+    if (current < 0) showHelp();
     states.clear();  // les retours d'etat n'ont plus de sens sans le PC
     for (Tile &t : tiles) applyLook(t);
   }

@@ -98,6 +98,30 @@ public sealed class WindowTests : IDisposable
     });
 
     [Fact]
+    public Task UpdateBanner_AppearsAndCloses() => Session.Dispatch(async () =>
+    {
+        var viewModel = new MainViewModel(new ProfileStore(_folder), new NewerApp());
+        var window = new MainWindow { DataContext = viewModel };
+        window.Show();
+        Settle();
+        Assert.False(Named<Border>(window, "UpdateBanner").IsVisible);
+        viewModel.Updates.OfferApp("0.5.0");
+        Shot(window, "9-mise-a-jour");
+        Assert.True(Named<Border>(window, "UpdateBanner").IsVisible);
+        await viewModel.Updates.ActCommand.ExecuteAsync(null);
+        viewModel.Updates.DismissCommand.Execute(null);
+        Settle();
+        Assert.False(Named<Border>(window, "UpdateBanner").IsVisible);
+    }, CancellationToken.None);
+
+    private sealed class NewerApp : IAppUpdater
+    {
+        public Task<string?> CheckAsync() => Task.FromResult<string?>("0.5.0");
+        public Task DownloadAsync(Action<int> progress) => Task.CompletedTask;
+        public void ApplyAfterExit() { }
+    }
+
+    [Fact]
     public Task TypingLabel_UpdatesTile_AndCommitSaves() => Run((window, vm) =>
     {
         Click(window, Tile(window, 0));

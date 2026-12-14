@@ -1,8 +1,8 @@
 # Historique des versions
 
-Le logiciel et le firmware ont chacun leur numéro de version.
+Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
-## En préparation
+## 0.4.0
 
 Première version publique.
 
@@ -12,10 +12,12 @@ Première version publique.
 - Actions : programmes, sites, raccourcis clavier, commandes multimédia.
 - Liaison avec OBS Studio et retours d'état sur les touches.
 - Choix d'une application installée, avec son nom et son icône.
-- Icône dans la zone de notification.
+- Icône dans la zone de notification, lancement possible au démarrage de Windows.
+- Installateur Windows ; mises à jour du logiciel et du firmware proposées dans l'application.
 
-### Firmware
+### Firmware 0.4.0
 
 - Affichage des touches, des pages et des dossiers, navigation possible sans le PC.
 - Configuration et icônes reçues par USB.
 - Mise à jour par USB, avec retour à la version précédente en cas d'échec.
+- Sans PC connecté, adresse de téléchargement de l'application et QR code.

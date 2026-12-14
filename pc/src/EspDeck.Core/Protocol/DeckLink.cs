@@ -21,6 +21,7 @@ public sealed class DeckLink : IDisposable
     private volatile bool _closed;
 
     public string PortName => _port.PortName;
+    public bool IsClosed => _closed;
 
     /// <summary>Message spontané de l'appareil (BUTTON, PAGE, LOG). Appelé sur le thread de lecture.</summary>
     public event Action<Frame>? EventReceived;

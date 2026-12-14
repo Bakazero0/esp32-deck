@@ -103,6 +103,13 @@ revient à l'ancienne version. Le retour arrière d'ESP-IDF est bien activé dan
 le bootloader Arduino (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`) ; le firmware
 doit redéfinir `verifyRollbackLater()` pour valider lui-même la nouvelle version.
 
+L'application trouve le firmware publié dans `firmware.json`, joint à chaque
+version sur GitHub : `version`, `board`, `proto`, `file`, `size`, `sha256`. Elle
+ne le propose que si la carte et le protocole correspondent, et vérifie le
+fichier téléchargé avant de l'envoyer. Pour essayer une version avant de la
+publier, la variable `ESPDECK_UPDATE_URL` remplace l'adresse de recherche
+(adresse d'un dossier, terminée par `/`).
+
 ## 5. Retours d'état (SET_STATE)
 
 Le PC pilote l'apparence d'une touche selon l'état réel (micro coupé, OBS en

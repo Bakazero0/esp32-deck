@@ -145,6 +145,8 @@ void confirm() {
   pclink::log("I", "nouvelle version validee");
 }
 
+void cancel() { abortUpdate(); }
+
 bool pendingVerify() { return pending; }
 
 const char *partition() { return esp_ota_get_running_partition()->label; }

@@ -13,6 +13,7 @@ void poll();   // surveille le delai de validation
 void handle(uint8_t type, uint8_t seq, const uint8_t *payload, size_t len);
 
 void confirm();          // le PC s'est reconnecte : la version est validee
+void cancel();           // le PC a disparu : abandonne l'envoi en cours
 bool pendingVerify();    // version pas encore validee
 const char *partition(); // partition en cours d'execution
 

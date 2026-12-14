@@ -22,6 +22,13 @@ public static class PlatformServices
     /// <summary>Null si la liste des applications n'est pas disponible sur ce système.</summary>
     public static IAppCatalog? CreateAppCatalog() => OperatingSystem.IsWindows() ? new WindowsAppCatalog() : null;
 
+    /// <summary>Argument donné à l'application lancée avec la session : elle reste dans la zone de notification.</summary>
+    public const string MinimizedArg = "--minimized";
+
+    /// <summary>Null si le lancement automatique n'est pas pris en charge sur ce système.</summary>
+    public static IAutoStart? CreateAutoStart() =>
+        OperatingSystem.IsWindows() ? new WindowsAutoStart($"\"{Environment.ProcessPath}\" {MinimizedArg}") : null;
+
     /// <summary>Ports série susceptibles d'être l'appareil (CH340).</summary>
     public static IReadOnlyList<string> CandidatePorts()
     {

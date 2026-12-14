@@ -10,6 +10,7 @@ using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Updates;
 
 namespace EspDeck.App;
 
@@ -28,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly ObsService _obs = new();
     private readonly ActionRunner _actions;
     private readonly DeckService _deck;
+    private readonly CancellationTokenSource _cts = new();
     private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
 
     [ObservableProperty] private string _statusText = "Recherche de l'appareil…";
@@ -56,13 +58,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     /// <summary>Sans appareil, le profil est seulement enregistré ; il partira à la prochaine connexion.</summary>
     public string CommitText => IsConnected ? "Envoyer vers l'appareil" : "Enregistrer";
 
-    public MainViewModel(ProfileStore? store = null)
+    public UpdatesViewModel Updates { get; }
+
+    public MainViewModel(ProfileStore? store = null, IAppUpdater? updater = null)
     {
         _store = store ?? new ProfileStore();
         _settings = new SettingsStore(_store.Folder);
         ObsSettings = _settings.LoadObs();
         _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs);
         _deck = new DeckService(() => _profile, _actions, () => _obs.State);
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
+        Updates = new UpdatesViewModel(updater, new FirmwareFeed(http, UpdateAddresses.Files), _deck.UpdateFirmwareAsync, AddLog);
         _deck.StatusChanged += status => Dispatcher.UIThread.Post(() => ShowStatus(status));
         _deck.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
         _obs.StateChanged += state => Dispatcher.UIThread.Post(() => ShowObs(state));
@@ -75,6 +82,30 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         _obs.Configure(ObsSettings);
         if (Editor is not null) _deck.Start();
+        _ = Updates.RunAsync(_cts.Token);
+    }
+
+    // --- Lancement avec Windows ---
+
+    private readonly IAutoStart? _autoStart = PlatformServices.CreateAutoStart();
+
+    public bool CanAutoStart => _autoStart is not null;
+
+    public bool AutoStart
+    {
+        get => _autoStart?.IsEnabled == true;
+        set
+        {
+            try
+            {
+                _autoStart?.Set(value);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                AddLog($"Réglage du démarrage impossible : {e.Message}");
+            }
+            OnPropertyChanged();
+        }
     }
 
     // --- OBS ---
@@ -250,10 +281,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             DeckState.Connected => ("Connecté", ConnectedBrush),
             DeckState.Syncing => ("Envoi du profil…", BusyBrush),
+            DeckState.Updating => ("Mise à jour du firmware…", BusyBrush),
             _ => ("Recherche de l'appareil…", OfflineBrush),
         };
-        IsConnected = status.State != DeckState.Searching;
-        DeviceText = IsConnected ? $"{status.Port} · firmware {status.Info?.Fw}" : "Non connecté";
+        IsConnected = status.State is DeckState.Connected or DeckState.Syncing;
+        // Pendant le redémarrage qui suit une mise à jour, on garde la dernière version connue
+        if (status.Info is not null || status.State == DeckState.Searching) Updates.ShowDevice(status.Info);
+        DeviceText = status.Info is not null ? $"{status.Port} · firmware {status.Info.Fw}"
+            : status.State == DeckState.Updating ? "Redémarrage de l'appareil" : "Non connecté";
     }
 
     public void AddLog(string message)
@@ -265,6 +300,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        await _cts.CancelAsync();
         await _deck.DisposeAsync();
         await _obs.DisposeAsync();
     }

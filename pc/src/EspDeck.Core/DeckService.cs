@@ -7,7 +7,7 @@ using EspDeck.Core.Sync;
 
 namespace EspDeck.Core;
 
-public enum DeckState { Searching, Syncing, Connected }
+public enum DeckState { Searching, Syncing, Connected, Updating }
 
 public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? Info = null);
 
@@ -20,9 +20,21 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
 
+    // L'appareil revient seul à l'ancien firmware au bout de 60 s si le nouveau ne répond pas
+    private static readonly TimeSpan RebootDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan RebootTimeout = TimeSpan.FromSeconds(100);
+
+    private sealed record FirmwareJob(byte[] Image, string Version, IProgress<double>? Progress)
+    {
+        public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public DateTime Deadline { get; set; }
+    }
+
     private readonly CancellationTokenSource _cts = new();
     private Task? _loop;
     private volatile bool _syncRequested;
+    private FirmwareJob? _firmware;  // mise à jour demandée, pas encore commencée
+    private FirmwareJob? _rebooting; // firmware envoyé, on attend que l'appareil revienne
     private int _brightness = -1; // réglage en attente d'envoi, -1 = aucun
     private Dictionary<string, ButtonLook> _sentLooks = []; // retours d'état affichés par l'appareil
     private IReadOnlyDictionary<string, string> _mutedIcons = new Dictionary<string, string>();
@@ -44,19 +56,55 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     /// <summary>Règle la luminosité tout de suite, sans modifier le profil. Seule la dernière valeur compte.</summary>
     public void SetBrightness(int percent) => Interlocked.Exchange(ref _brightness, Math.Clamp(percent, 5, 100));
 
+    /// <summary>
+    /// Envoie un firmware et attend que l'appareil ait redémarré dessus.
+    /// Échoue si l'appareil est revenu à l'ancienne version.
+    /// </summary>
+    public async Task UpdateFirmwareAsync(byte[] image, string version, IProgress<double>? progress = null)
+    {
+        if (_status.State is not (DeckState.Connected or DeckState.Syncing)) throw new DeckException("appareil non connecté");
+        var job = new FirmwareJob(image, version, progress);
+        if (Interlocked.CompareExchange(ref _firmware, job, null) is not null) throw new DeckException("mise à jour déjà en cours");
+        await job.Done.Task;
+    }
+
     private async Task RunAsync(CancellationToken ct)
+    {
+        try
+        {
+            await ConnectLoopAsync(ct);
+        }
+        finally
+        {
+            _firmware?.Done.TrySetCanceled();
+            _rebooting?.Done.TrySetCanceled();
+        }
+    }
+
+    private async Task ConnectLoopAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
-            SetStatus(new DeckStatus(DeckState.Searching));
+            SetStatus(new DeckStatus(_rebooting is null ? DeckState.Searching : DeckState.Updating));
             var found = await FindDeviceAsync(ct);
             if (found is null)
             {
-                await Delay(RetryDelay, ct);
+                if (_rebooting is { } lost && DateTime.UtcNow > lost.Deadline)
+                {
+                    _rebooting = null;
+                    lost.Done.TrySetException(new DeckException("l'appareil ne répond plus ; débranchez-le puis rebranchez-le"));
+                }
+                await Delay(_rebooting is null ? RetryDelay : TimeSpan.FromSeconds(1), ct);
                 continue;
             }
 
             var (link, info) = found.Value;
+            if (_rebooting is { } job)
+            {
+                _rebooting = null;
+                if (info.Fw == job.Version) job.Done.TrySetResult();
+                else job.Done.TrySetException(new DeckException($"la version {job.Version} n'a pas démarré, l'appareil est revenu à la {info.Fw}"));
+            }
             using (link)
             {
                 var client = new DeckClient(link);
@@ -83,6 +131,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 }
                 catch (Exception e)
                 {
+                    Interlocked.Exchange(ref _firmware, null)?.Done.TrySetException(new DeckException($"connexion perdue ({e.Message})"));
                     WriteLog($"Connexion perdue : {e.Message}");
                 }
             }
@@ -94,6 +143,11 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         var nextPing = DateTime.UtcNow;
         while (!ct.IsCancellationRequested)
         {
+            if (_firmware is { } job)
+            {
+                if (await SendFirmwareAsync(client, job, ct)) return; // redémarrage : il faut se reconnecter
+                SetStatus(_status with { State = DeckState.Connected });
+            }
             if (_syncRequested && info is not null)
             {
                 info = info with { ConfigSha256 = await SyncAsync(client, info, firstTime: false, ct) };
@@ -111,6 +165,28 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             }
             await Delay(TimeSpan.FromMilliseconds(100), ct);
         }
+    }
+
+    /// <returns>False si l'appareil a refusé le firmware : il reste connecté sur la version actuelle.</returns>
+    private async Task<bool> SendFirmwareAsync(DeckClient client, FirmwareJob job, CancellationToken ct)
+    {
+        SetStatus(_status with { State = DeckState.Updating });
+        WriteLog($"Envoi du firmware {job.Version}");
+        try
+        {
+            await client.UpdateFirmwareAsync(job.Image, job.Version, job.Progress, ct);
+        }
+        catch (DeckException e) when (!client.Link.IsClosed)
+        {
+            _firmware = null;
+            job.Done.TrySetException(e);
+            return false;
+        }
+        job.Deadline = DateTime.UtcNow + RebootTimeout;
+        _rebooting = job;
+        _firmware = null;
+        await Delay(RebootDelay, ct); // sinon l'ancien firmware pourrait encore répondre
+        return true;
     }
 
     private async Task<(DeckLink, DeckInfo)?> FindDeviceAsync(CancellationToken ct)

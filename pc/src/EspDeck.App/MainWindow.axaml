@@ -92,6 +92,10 @@
               <MenuFlyout>
                 <MenuItem Header="Ouvrir le dossier du profil" Command="{Binding OpenProfileFolderCommand}" />
                 <MenuItem Header="Relire le profil du disque" Click="OnReloadProfile" />
+                <Separator />
+                <MenuItem Header="Lancer au démarrage de Windows" ToggleType="CheckBox" IsChecked="{Binding AutoStart, Mode=TwoWay}"
+                          IsVisible="{Binding CanAutoStart}" />
+                <MenuItem Header="Rechercher des mises à jour" Command="{Binding Updates.CheckNowCommand}" />
               </MenuFlyout>
             </Button.Flyout>
           </Button>
@@ -103,6 +107,20 @@
           <Button Classes="primary" Content="{Binding CommitText}" Command="{Binding CommitCommand}"
                   IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" />
         </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Mises à jour -->
+    <Border x:Name="UpdateBanner" DockPanel.Dock="Top" Background="#13243f" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1"
+            IsVisible="{Binding Updates.IsVisible}" Padding="16,8">
+      <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="32">
+        <TextBlock Text="{Binding Updates.Text}" VerticalAlignment="Center" TextWrapping="Wrap" />
+        <ProgressBar Grid.Column="1" Grid.ColumnSpan="2" Value="{Binding Updates.Progress}" IsVisible="{Binding Updates.IsBusy}"
+                     Width="240" Margin="16,0,0,0" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Classes="primary" Content="{Binding Updates.ActionText}" Command="{Binding Updates.ActCommand}"
+                IsVisible="{Binding Updates.CanAct}" Margin="16,0,0,0" />
+        <Button Grid.Column="2" Classes="flat" Content="{Binding Updates.DismissText}" Command="{Binding Updates.DismissCommand}"
+                IsVisible="{Binding !Updates.IsBusy}" Margin="6,0,0,0" />
       </Grid>
     </Border>
 

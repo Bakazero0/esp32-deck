@@ -4,7 +4,7 @@ Un « Stream Deck » tactile à faire soi-même : un écran ESP32 à une trentai
 
 ![L'éditeur d'ESP32 Deck](docs/images/editeur.png)
 
-> 🚧 **Projet en cours.** La première version téléchargeable est en préparation. En attendant, il faut compiler le projet soi-même (voir plus bas).
+**[Télécharger la dernière version](https://github.com/Bakazero0/esp32-deck/releases/latest)** (Windows, fichier `EspDeck-win-Setup.exe`)
 
 ## Ce qu'on peut faire
 
@@ -22,14 +22,36 @@ Une seule carte est prise en charge : la **Guition ESP32-4848S040** (ESP32-S3, 1
 
 Le logiciel fonctionne sous **Windows 10 et 11**. Il est écrit pour pouvoir être porté sur macOS, mais ce n'est pas encore fait.
 
-## Installation depuis les sources
+## Installation
 
-⚠️ Flasher la carte efface le programme qu'elle contient. Pour pouvoir y revenir, sauvegardez-le d'abord (remplacez `COM5` par votre port) :
+### 1. Le logiciel
+
+Lancez `EspDeck-win-Setup.exe`. Il n'est pas signé, donc Windows peut afficher un avertissement : **Informations complémentaires → Exécuter quand même**.
+
+### 2. La carte, la première fois
+
+⚠️ Cette étape efface le programme que contient la carte. Pour pouvoir y revenir, sauvegardez-le d'abord. Les commandes demandent [Python](https://www.python.org/) ; remplacez `COM5` par votre port.
 
 ```
 python -m pip install esptool
 python -m esptool --chip esp32s3 --port COM5 --baud 921600 read_flash 0 0x1000000 sauvegarde.bin
 ```
+
+Installez ensuite le firmware, fichier `esp32-deck-firmware-…-complet.bin` de la [dernière version](https://github.com/Bakazero0/esp32-deck/releases/latest) :
+
+```
+python -m esptool --chip esp32s3 --port COM5 --baud 921600 write_flash 0 esp32-deck-firmware-0.4.0-complet.bin
+```
+
+Ouvrez le logiciel : la carte est détectée automatiquement.
+
+## Mises à jour
+
+Le logiciel cherche les nouvelles versions sur GitHub, pour lui-même et pour la carte, et vous laisse choisir quand les installer. Si un nouveau firmware ne démarre pas, la carte revient seule au précédent.
+
+Le menu **•••** en haut de la fenêtre permet de lancer une recherche et d'activer le démarrage avec Windows.
+
+## Compiler soi-même
 
 **Firmware**, avec [PlatformIO](https://platformio.org/). La première compilation peut prendre près d'une heure, car elle recompile ESP-IDF :
 
@@ -43,7 +65,7 @@ pio run -t upload
 dotnet run --project pc/src/EspDeck.App
 ```
 
-La carte est détectée automatiquement.
+**Version complète** (installateur et firmware, dans `release/`) : `python tools/release.py`
 
 ## Connecter OBS
 

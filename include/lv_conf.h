@@ -22,6 +22,8 @@
 #define LV_DISP_DEF_REFR_PERIOD 16
 #define LV_INDEV_DEF_READ_PERIOD 16
 
+#define LV_USE_QRCODE 1  // ecran d'aide : adresse de telechargement de l'application
+
 #define LV_USE_LOG 0
 #define LV_USE_PERF_MONITOR 0
 

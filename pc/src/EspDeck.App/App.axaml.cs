@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using EspDeck.Core.Platform;
 
 namespace EspDeck.App;
 
@@ -21,9 +22,11 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _desktop = desktop;
-            _viewModel = new MainViewModel();
+            _viewModel = new MainViewModel(updater: VelopackUpdater.TryCreate());
             _window = new MainWindow { DataContext = _viewModel };
-            desktop.MainWindow = _window;
+            _viewModel.Updates.QuitAndRun = QuitAsync;
+            // Lancée avec la session : seulement l'icône, la fenêtre s'ouvrira sur demande
+            if (desktop.Args?.Contains(PlatformServices.MinimizedArg) != true) desktop.MainWindow = _window;
             // Hors du thread d'interface : l'arrêt attend la fin de la boucle de connexion
             desktop.Exit += (_, _) => Task.Run(async () => await _viewModel.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
 
@@ -43,10 +46,21 @@ public partial class App : Application
         var status = new NativeMenuItem { IsEnabled = false };
         var open = new NativeMenuItem("Ouvrir ESP32 Deck");
         open.Click += (_, _) => ShowWindow();
+        var update = new NativeMenuItem("Rechercher des mises à jour");
+        update.Click += (_, _) =>
+        {
+            ShowWindow();
+            viewModel.Updates.CheckNowCommand.Execute(null);
+        };
+        var autoStart = new NativeMenuItem("Lancer au démarrage de Windows")
+        {
+            ToggleType = MenuItemToggleType.CheckBox, IsChecked = viewModel.AutoStart, IsVisible = viewModel.CanAutoStart,
+        };
+        autoStart.Click += (_, _) => viewModel.AutoStart = !viewModel.AutoStart;
         var quit = new NativeMenuItem("Quitter");
         quit.Click += async (_, _) => await QuitAsync();
 
-        var tray = new TrayIcon { Menu = new NativeMenu { status, new NativeMenuItemSeparator(), open, quit } };
+        var tray = new TrayIcon { Menu = new NativeMenu { status, new NativeMenuItemSeparator(), open, update, autoStart, new NativeMenuItemSeparator(), quit } };
         tray.Clicked += (_, _) => ShowWindow();
 
         void Refresh()
@@ -57,6 +71,7 @@ public partial class App : Application
         }
         viewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(MainViewModel.AutoStart)) autoStart.IsChecked = viewModel.AutoStart;
             if (e.PropertyName is nameof(MainViewModel.IsConnected) or nameof(MainViewModel.StatusText)) Refresh();
         };
         Refresh();
@@ -77,7 +92,10 @@ public partial class App : Application
         _window.Activate();
     }
 
-    private async Task QuitAsync()
+    private Task QuitAsync() => QuitAsync(null);
+
+    /// <summary>Ferme l'application, sauf si l'utilisateur annule.</summary>
+    private async Task QuitAsync(Action? beforeExit)
     {
         if (_quitting) return;
         _quitting = true;
@@ -92,6 +110,7 @@ public partial class App : Application
                 if (answer is not (0 or 1)) return;
                 if (answer == 0 && !_viewModel.TryCommit()) return;
             }
+            beforeExit?.Invoke();
             _desktop?.Shutdown();
         }
         finally
