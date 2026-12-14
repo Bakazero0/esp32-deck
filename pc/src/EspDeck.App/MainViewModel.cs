@@ -1,0 +1,270 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using EspDeck.Core;
+using EspDeck.Core.Actions;
+using EspDeck.Core.Icons;
+using EspDeck.Core.Obs;
+using EspDeck.Core.Platform;
+using EspDeck.Core.Profiles;
+
+namespace EspDeck.App;
+
+public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
+{
+    private const int MaxLogLines = 200;
+    private const int HotkeyTestDelay = 3; // secondes pour passer sur la fenêtre visée
+
+    private static readonly IBrush ConnectedBrush = new SolidColorBrush(Color.Parse("#22c55e"));
+    private static readonly IBrush BusyBrush = new SolidColorBrush(Color.Parse("#3b82f6"));
+    private static readonly IBrush ErrorBrush = new SolidColorBrush(Color.Parse("#f87171"));
+    private static readonly IBrush OfflineBrush = new SolidColorBrush(Color.Parse("#6b7280"));
+
+    private readonly ProfileStore _store;
+    private readonly SettingsStore _settings;
+    private readonly ObsService _obs = new();
+    private readonly ActionRunner _actions;
+    private readonly DeckService _deck;
+    private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
+
+    [ObservableProperty] private string _statusText = "Recherche de l'appareil…";
+    [ObservableProperty] private string _deviceText = "Non connecté";
+    [ObservableProperty] private IBrush _statusBrush = OfflineBrush;
+    [ObservableProperty] private string _lastLog = "";
+    [ObservableProperty] private bool _isLogOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CommitText))]
+    private bool _isConnected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProfileBroken))]
+    private EditorViewModel? _editor;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProfileBroken))]
+    private string? _profileError;
+
+    public ObservableCollection<string> LogLines { get; } = [];
+    public string ProfileFolder => _store.Folder;
+    public bool IsProfileBroken => Editor is null && ProfileError is not null;
+
+    /// <summary>Sans appareil, le profil est seulement enregistré ; il partira à la prochaine connexion.</summary>
+    public string CommitText => IsConnected ? "Envoyer vers l'appareil" : "Enregistrer";
+
+    public MainViewModel(ProfileStore? store = null)
+    {
+        _store = store ?? new ProfileStore();
+        _settings = new SettingsStore(_store.Folder);
+        ObsSettings = _settings.LoadObs();
+        _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs);
+        _deck = new DeckService(() => _profile, _actions, () => _obs.State);
+        _deck.StatusChanged += status => Dispatcher.UIThread.Post(() => ShowStatus(status));
+        _deck.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
+        _obs.StateChanged += state => Dispatcher.UIThread.Post(() => ShowObs(state));
+        _obs.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
+        LoadProfile();
+    }
+
+    /// <summary>Sans profil lisible on ne démarre pas la synchronisation : elle effacerait celui de l'appareil.</summary>
+    public void Start()
+    {
+        _obs.Configure(ObsSettings);
+        if (Editor is not null) _deck.Start();
+    }
+
+    // --- OBS ---
+
+    public ObsSettings ObsSettings { get; private set; }
+
+    [ObservableProperty] private string _obsText = "Non configuré";
+    [ObservableProperty] private IBrush _obsBrush = OfflineBrush;
+
+    public void ApplyObsSettings(ObsSettings settings)
+    {
+        ObsSettings = settings;
+        try
+        {
+            _settings.SaveObs(settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Réglages OBS non enregistrés : {e.Message}");
+        }
+        _obs.Configure(settings);
+    }
+
+    private void ShowObs(ObsState state)
+    {
+        (ObsText, ObsBrush) = state.Status switch
+        {
+            ObsStatus.Connected => ($"Connecté · {state.CurrentScene}", ConnectedBrush),
+            ObsStatus.Searching => ("En attente d'OBS", OfflineBrush),
+            ObsStatus.WrongPassword => ("Mot de passe refusé", ErrorBrush),
+            _ => ("Non configuré", OfflineBrush),
+        };
+        Editor?.ShowObs(state);
+    }
+
+    /// <summary>Relit le profil du disque ; les modifications en cours sont perdues.</summary>
+    [RelayCommand]
+    private void ReloadProfile()
+    {
+        if (!LoadProfile()) return;
+        _deck.RequestSync();
+        _deck.Start();
+    }
+
+    [RelayCommand]
+    private void StartFresh()
+    {
+        try
+        {
+            AddLog($"Ancien profil conservé : {_store.SetAside()}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ProfileError = e.Message;
+            return;
+        }
+        ReloadProfile();
+    }
+
+    [RelayCommand]
+    private void OpenProfileFolder() =>
+        Process.Start(new ProcessStartInfo { FileName = _store.Folder, UseShellExecute = true })?.Dispose();
+
+    /// <summary>Enregistre le profil édité, l'applique et l'envoie à l'appareil.</summary>
+    [RelayCommand]
+    private void Commit() => TryCommit();
+
+    public bool TryCommit()
+    {
+        if (Editor is null) return false;
+        try
+        {
+            var profile = Editor.Snapshot();
+            _store.Save(profile);
+            _profile = profile;
+            Editor.MarkSaved();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Enregistrement impossible : {e.Message}");
+            IsLogOpen = true;
+            return false;
+        }
+        AddLog("Profil enregistré");
+        _deck.RequestSync();
+        return true;
+    }
+
+    [RelayCommand]
+    private void Revert() => Editor?.Revert();
+
+    /// <summary>Exécute l'action de la touche sélectionnée, telle qu'elle est dans l'éditeur.</summary>
+    [RelayCommand]
+    private async Task TestButton()
+    {
+        if (Editor?.SelectedTile?.Def is not { Action: { } action } button) return;
+        if (action is HotkeyAction)
+        {
+            AddLog($"Test : raccourci envoyé dans {HotkeyTestDelay} s, passez sur la fenêtre visée");
+            await Task.Delay(TimeSpan.FromSeconds(HotkeyTestDelay));
+        }
+        try
+        {
+            await Task.Run(() => _actions.RunAsync(action));
+            AddLog($"Test de « {button.Label} » : fait");
+        }
+        catch (Exception e)
+        {
+            AddLog($"Test de « {button.Label} » : échec ({e.Message})");
+        }
+    }
+
+    /// <summary>Importe une image et l'affecte à la touche.</summary>
+    public void ImportIcon(TileViewModel tile, string path)
+    {
+        try
+        {
+            tile.SetIcon(_store.ImportIcon(path));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            AddLog($"Image non importée : {e.Message}");
+        }
+    }
+
+    public IAppCatalog? Apps { get; } = PlatformServices.CreateAppCatalog();
+
+    /// <summary>Affecte une application installée à la touche, avec son icône.</summary>
+    public async Task UseAppAsync(TileViewModel tile, InstalledApp app)
+    {
+        string? iconPath = null;
+        try
+        {
+            await Apps!.LoadIconsAsync([app], 256, (_, bitmap) =>
+            {
+                if (bitmap is null) return;
+                using (bitmap)
+                using (var cropped = IconRenderer.CropPlate(bitmap))
+                    iconPath = _store.SaveIcon(cropped ?? bitmap, app.Name);
+            }, CancellationToken.None);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        {
+            AddLog($"Icône de {app.Name} non récupérée : {e.Message}");
+        }
+        tile.SetApp(app, iconPath);
+    }
+
+    private bool LoadProfile()
+    {
+        try
+        {
+            _profile = _store.Load();
+            var editor = new EditorViewModel(_profile);
+            editor.BrightnessChanged += _deck.SetBrightness;
+            editor.ShowObs(_obs.State);
+            Editor = editor;
+            ProfileError = null;
+            return true;
+        }
+        catch (Exception e)
+        {
+            // L'éditeur déjà ouvert reste utilisable avec ce qu'il contient
+            ProfileError = e.Message;
+            AddLog($"Profil illisible : {e.Message}");
+            return false;
+        }
+    }
+
+    private void ShowStatus(DeckStatus status)
+    {
+        (StatusText, StatusBrush) = status.State switch
+        {
+            DeckState.Connected => ("Connecté", ConnectedBrush),
+            DeckState.Syncing => ("Envoi du profil…", BusyBrush),
+            _ => ("Recherche de l'appareil…", OfflineBrush),
+        };
+        IsConnected = status.State != DeckState.Searching;
+        DeviceText = IsConnected ? $"{status.Port} · firmware {status.Info?.Fw}" : "Non connecté";
+    }
+
+    public void AddLog(string message)
+    {
+        LastLog = message;
+        LogLines.Insert(0, $"{DateTime.Now:HH:mm:ss}  {message}");
+        if (LogLines.Count > MaxLogLines) LogLines.RemoveAt(LogLines.Count - 1);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _deck.DisposeAsync();
+        await _obs.DisposeAsync();
+    }
+}

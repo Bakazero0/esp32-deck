@@ -1,0 +1,175 @@
+# Protocole série ESP32 Deck — v1
+
+Liaison entre l'appareil (Guition ESP32-4848S040) et le logiciel PC, sur le port
+série du CH340.
+
+## 1. Principes
+
+- **L'appareil affiche, le PC agit.** L'appareil connaît l'apparence des touches
+  et la navigation entre pages (dossiers, retour), ce qui fonctionne sans le PC.
+  Il ne connaît pas les actions : il signale « touche X appuyée » et le PC
+  exécute ce qui est configuré.
+- **Tout passe par des fichiers.** La config d'affichage et les icônes sont des
+  fichiers sur la flash de l'appareil (LittleFS). Le PC les envoie, puis demande
+  un rechargement.
+- **Débit** : 921 600 bauds, 8N1, sans contrôle de flux matériel.
+
+## 2. Trames
+
+Chaque trame est encodée en **COBS** et terminée par un octet `0x00`.
+Après décodage COBS :
+
+| Champ   | Taille | Description                                              |
+|---------|--------|----------------------------------------------------------|
+| type    | 1      | Type de message (voir §3)                                |
+| seq     | 1      | Numéro de séquence (0–255, recopié dans la réponse)      |
+| payload | n      | JSON UTF-8, ou binaire pour les blocs de données          |
+| crc     | 2      | CRC-16/CCITT-FALSE de `type + seq + payload`, petit-boutiste |
+
+- Trame invalide (CRC faux, trop courte) : ignorée sans réponse. Les messages
+  texte du ROM au démarrage sont éliminés de la même façon.
+- Taille maximale d'une trame décodée : 4 096 + 16 octets.
+- L'appareil n'écrit **jamais** de texte libre sur le port série : ses logs
+  passent par des trames `LOG`.
+
+## 3. Messages
+
+### PC → appareil
+
+| Type   | Nom            | Payload                                          | Réponse      |
+|--------|----------------|--------------------------------------------------|--------------|
+| `0x01` | HELLO          | `{"proto":1}`                                    | INFO         |
+| `0x02` | PING           | vide                                             | PONG         |
+| `0x10` | FILE_BEGIN     | `{"path":"/icons/a1b2.bin","size":27648,"sha256":"…"}` | ACK   |
+| `0x11` | FILE_CHUNK     | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
+| `0x12` | FILE_END       | vide (l'appareil vérifie taille et SHA-256)       | ACK          |
+| `0x13` | FILE_DELETE    | `{"path":"…"}`                                   | ACK          |
+| `0x14` | FILE_LIST      | `{"dir":"/icons","offset":0}`                    | FILES        |
+| `0x15` | RELOAD         | vide (relit `/config.json` et redessine)          | ACK          |
+| `0x20` | SET_STATE      | voir §5                                          | ACK          |
+| `0x21` | SET_BRIGHTNESS | `{"value":70}` (0–100)                           | ACK          |
+| `0x22` | SHOW_PAGE      | `{"page":"stream"}`                              | ACK          |
+| `0x30` | OTA_BEGIN      | `{"size":1534208,"sha256":"…","version":"0.4.0"}` | ACK         |
+| `0x31` | OTA_CHUNK      | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
+| `0x32` | OTA_END        | vide (vérifie, active la partition, redémarre)    | ACK          |
+| `0x33` | OTA_ABORT      | vide                                             | ACK          |
+
+### Appareil → PC
+
+| Type   | Nom     | Payload                                                       |
+|--------|---------|---------------------------------------------------------------|
+| `0x81` | INFO    | `{"proto":1,"fw":"0.1.0","board":"4848S040","screen":[480,480],"fsFree":9437184,"configSha256":"…"}` |
+| `0x82` | PONG    | vide                                                          |
+| `0x83` | ACK     | `{"ok":true}` ou `{"ok":false,"err":"sha_mismatch"}`           |
+| `0x84` | FILES   | `{"files":[{"path":"/icons/a1b2.bin","size":12300}],"next":50}` — 50 fichiers max par réponse, `next` = `offset` suivant ou `null` |
+| `0x90` | BUTTON  | `{"page":"stream","btn":"mic","ev":"click"}` — `ev` : `down`, `up`, `click` (appui court), `long` |
+| `0x91` | PAGE    | `{"page":"apps"}` (navigation faite sur l'appareil)            |
+| `0x9F` | LOG     | `{"lvl":"W","msg":"…"}`                                        |
+
+Codes d'erreur (`err`) : `bad_json`, `bad_offset`, `no_space`, `sha_mismatch`,
+`not_found`, `busy`, `ota_failed`, `unsupported`, `proto`.
+
+Les touches « dossier » (`nav`) et la touche retour sont gérées sur l'appareil :
+elles n'envoient pas de `BUTTON`, seulement `PAGE`. Le PC exécute normalement
+les actions sur `click` ; `down`/`up` servent aux actions maintenues
+(push-to-talk) et `long` à une action secondaire.
+
+## 4. Échanges types
+
+**Connexion**
+1. Le PC ouvre le port, attend 300 ms, envoie `HELLO`.
+2. L'appareil répond `INFO`. Si `proto` diffère, le PC propose une mise à jour
+   du firmware et n'envoie rien d'autre.
+3. Si `configSha256` diffère de la config locale, le PC envoie les fichiers
+   manquants puis `RELOAD`.
+4. Le PC envoie `PING` toutes les 2 s. Sans `PING` pendant 6 s, l'appareil
+   considère le PC déconnecté : il efface les retours d'état et affiche
+   « PC déconnecté » dans la barre du haut.
+
+**Envoi d'un fichier** (config, icône)
+- `FILE_BEGIN` → `ACK`, puis `FILE_CHUNK` un par un, chacun attendant son `ACK`,
+  puis `FILE_END` → `ACK`.
+- Le fichier est écrit sous un nom temporaire et renommé seulement si le
+  SHA-256 est bon : une coupure ne laisse jamais de fichier à moitié écrit.
+- Délai d'attente d'un `ACK` : 1 s, 3 tentatives (même `seq`), puis abandon.
+- Débit mesuré : ~27 Ko/s (limité par l'écriture LittleFS), soit ~0,45 s par
+  icône de 64×64.
+
+**Mise à jour du firmware** : même principe avec `OTA_*`, écrit dans la
+partition OTA inactive (~20 s pour 1,5 Mo). Après `OTA_END` l'appareil
+redémarre sur la nouvelle version, qui ne se déclare valide qu'après avoir
+affiché son interface et reçu un `HELLO`. Sinon, au redémarrage suivant, il
+revient à l'ancienne version. Le retour arrière d'ESP-IDF est bien activé dans
+le bootloader Arduino (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`) ; le firmware
+doit redéfinir `verifyRollbackLater()` pour valider lui-même la nouvelle version.
+
+## 5. Retours d'état (SET_STATE)
+
+Le PC pilote l'apparence d'une touche selon l'état réel (micro coupé, OBS en
+direct, scène active…). Tous les champs sauf `btn` sont facultatifs ; seuls les
+champs présents sont modifiés :
+
+```json
+{"btn":"rec","style":"alert","label":"Rec 00:12","icon":"/icons/9f3e….bin"}
+{"btn":"rec","clear":true}
+```
+
+- `style` : `normal`, `accent` (bleu, ex. scène active), `alert` (rouge).
+- `label` / `icon` vides : on revient au libellé / à l'icône de la config.
+- `clear` : retire toute surcharge de la touche.
+- Les états sont effacés à la déconnexion et au `RELOAD`.
+
+## 6. Fichiers sur l'appareil
+
+**`/config.json`** — affichage et navigation uniquement (les actions restent
+dans le profil côté PC) :
+
+```json
+{
+  "version": 1,
+  "grid": "4x3",
+  "brightness": 70,
+  "startPage": "stream",
+  "pages": [
+    {
+      "id": "stream",
+      "name": "Stream",
+      "buttons": [
+        {"pos": 0, "id": "jeu",  "label": "Jeu",  "icon": "/icons/a1b2.bin"},
+        {"pos": 11, "id": "apps", "label": "Apps", "icon": "/icons/c3d4.bin", "nav": "apps"}
+      ]
+    },
+    {"id": "apps", "name": "Apps", "parent": "stream", "buttons": []}
+  ]
+}
+```
+
+- `grid` : `3x3` ou `4x3`.
+- `nav` : la touche ouvre une page localement (dossier). Les pages qui ont un
+  `parent` reçoivent automatiquement une touche retour en position 0.
+
+**`/icons/<sha256 court>.bin`** — icônes déjà converties par le PC, prêtes à
+afficher (pas de décodage PNG sur l'appareil) :
+
+| Champ   | Taille | Description                              |
+|---------|--------|------------------------------------------|
+| magic   | 4      | `DKI1`                                   |
+| width   | 2      | u16 LE                                   |
+| height  | 2      | u16 LE                                   |
+| format  | 1      | `1` = RGB565 + alpha 8 bits (3 o/pixel)  |
+| réservé | 3      | 0                                        |
+| pixels  | w×h×3  | RGB565 petit-boutiste (2 o) puis alpha (1 o) |
+
+Taille d'icône : 64×64 en 4×3, 80×80 en 3×3 (~12 Ko et ~19 Ko), affichée
+au-dessus du libellé. 160×160 maximum. Le nom de fichier vient du contenu
+(début du SHA-256) : une icône identique n'est jamais renvoyée.
+
+**Table de partitions (16 Mo)** à remplacer par une table dédiée :
+
+| Partition | Taille  |
+|-----------|---------|
+| nvs       | 20 Ko   |
+| otadata   | 8 Ko    |
+| app0      | 3 Mo    |
+| app1      | 3 Mo    |
+| littlefs  | ~9,9 Mo |

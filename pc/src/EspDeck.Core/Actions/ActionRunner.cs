@@ -1,0 +1,74 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using EspDeck.Core.Profiles;
+
+namespace EspDeck.Core.Actions;
+
+/// <summary>Simulation du clavier, propre à chaque système d'exploitation.</summary>
+public interface IInputSimulator
+{
+    void SendHotkey(Hotkey hotkey);
+    void SendMedia(MediaCommand command);
+}
+
+/// <summary>Gestion des fenêtres, propre à chaque système d'exploitation.</summary>
+public interface IWindowActivator
+{
+    /// <summary>Met au premier plan la fenêtre d'un programme, désigné comme dans <see cref="LaunchAction.Path"/>.</summary>
+    /// <returns>False s'il n'a pas de fenêtre ouverte.</returns>
+    bool TryActivate(string program);
+}
+
+/// <summary>Commandes envoyées à OBS.</summary>
+public interface IObsController
+{
+    Task RunAsync(ObsAction action);
+}
+
+/// <summary>Exécute les actions des touches.</summary>
+public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator windows, IObsController? obs = null)
+{
+    /// <summary>Ajoute "https://" aux adresses saisies sans protocole ("google.com").</summary>
+    public static string CompleteUrl(string url)
+    {
+        url = url.Trim();
+        return url.Length == 0 || HasScheme().IsMatch(url) ? url : "https://" + url;
+    }
+
+    // "localhost:8080" n'a pas de protocole : après les deux-points, c'est un port
+    [GeneratedRegex(@"^[a-z][a-z0-9+.\-]*:(?!\d)", RegexOptions.IgnoreCase)]
+    private static partial Regex HasScheme();
+
+    public async Task RunAsync(DeckAction action)
+    {
+        switch (action)
+        {
+            case HotkeyAction a:
+                input.SendHotkey(Hotkey.Parse(a.Keys));
+                break;
+            case MediaAction a:
+                input.SendMedia(a.Command);
+                break;
+            case LaunchAction a:
+                var path = Environment.ExpandEnvironmentVariables(a.Path);
+                if (a.FocusIfRunning && windows.TryActivate(path)) break;
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = path,
+                    Arguments = a.Arguments ?? "",
+                    // OBS et d'autres cherchent leurs fichiers dans le dossier courant
+                    WorkingDirectory = Path.IsPathFullyQualified(path) ? Path.GetDirectoryName(path) ?? "" : "",
+                    UseShellExecute = true,
+                })?.Dispose();
+                break;
+            case OpenUrlAction a:
+                Process.Start(new ProcessStartInfo { FileName = CompleteUrl(a.Url), UseShellExecute = true })?.Dispose();
+                break;
+            case ObsAction a when obs is not null:
+                await obs.RunAsync(a);
+                break;
+            default:
+                throw new NotSupportedException($"action non prise en charge : {action.GetType().Name}");
+        }
+    }
+}

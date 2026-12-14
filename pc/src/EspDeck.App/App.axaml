@@ -1,0 +1,78 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="EspDeck.App.App"
+             Name="ESP32 Deck"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <!-- Couleurs de la maquette -->
+    <SolidColorBrush x:Key="WindowBg" Color="#121418" />
+    <SolidColorBrush x:Key="PanelBg" Color="#16191e" />
+    <SolidColorBrush x:Key="FieldBg" Color="#1a1e25" />
+    <SolidColorBrush x:Key="Line" Color="#262a33" />
+    <SolidColorBrush x:Key="TileBg" Color="#1c2027" />
+    <SolidColorBrush x:Key="TileLine" Color="#2a2f38" />
+    <SolidColorBrush x:Key="Text" Color="#e6e8eb" />
+    <SolidColorBrush x:Key="TextLabel" Color="#c9cdd3" />
+    <SolidColorBrush x:Key="TextMuted" Color="#8a919c" />
+    <SolidColorBrush x:Key="Accent" Color="#3b82f6" />
+    <SolidColorBrush x:Key="Danger" Color="#f87171" />
+    <SolidColorBrush x:Key="Warning" Color="#fbbf24" />
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#3b82f6" RegionColor="#121418" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource WindowBg}" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.error">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{StaticResource Warning}" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style Selector="Button">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="12,7" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#5b97f8" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.flat">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="8,6" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Foreground" Value="{StaticResource Danger}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+      <Setter Property="Foreground" Value="{StaticResource Danger}" />
+    </Style>
+    <Style Selector="TextBox, ComboBox">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Background" Value="{StaticResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="{StaticResource TileLine}" />
+    </Style>
+  </Application.Styles>
+</Application>

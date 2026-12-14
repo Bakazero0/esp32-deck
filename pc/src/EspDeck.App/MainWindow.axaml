@@ -1,0 +1,322 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.MainWindow"
+        x:DataType="app:MainViewModel"
+        Title="ESP32 Deck"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterScreen"
+        Width="1240" Height="820" MinWidth="1000" MinHeight="620">
+
+  <Window.Styles>
+    <!-- Touches de l'aperçu, aux dimensions de l'appareil -->
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="{StaticResource TileBg}" />
+      <Setter Property="BorderBrush" Value="{StaticResource TileLine}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Focusable" Value="True" />
+    </Style>
+    <Style Selector="Border.tile.empty">
+      <Setter Property="Background" Value="#101318" />
+      <Setter Property="BorderBrush" Value="#1d2129" />
+    </Style>
+    <Style Selector="Border.tile:pointerover">
+      <Setter Property="BorderBrush" Value="#48505e" />
+    </Style>
+    <Style Selector="Border.tile.selected">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <Style Selector="Border.tile.drop">
+      <Setter Property="Background" Value="#13243f" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+
+    <Style Selector="Border.libraryItem">
+      <Setter Property="Background" Value="{StaticResource FieldBg}" />
+      <Setter Property="BorderBrush" Value="{StaticResource TileLine}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.libraryItem:pointerover">
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+
+    <Style Selector="RadioButton.segment">
+      <Setter Property="Template">
+        <ControlTemplate TargetType="RadioButton">
+          <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="12,5">
+            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="RadioButton.segment:checked">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="ListBox.pages ListBoxItem">
+      <Setter Property="Padding" Value="10,7" />
+      <Setter Property="CornerRadius" Value="7" />
+    </Style>
+    <Style Selector="TextBox.title">
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Padding" Value="6,2" />
+    </Style>
+  </Window.Styles>
+
+  <DockPanel>
+    <!-- Barre du haut -->
+    <Border DockPanel.Dock="Top" Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}"
+            BorderThickness="0,0,0,1" Padding="18,11">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Image Source="avares://EspDeck/Assets/icon.ico" Width="28" Height="28" />
+          <TextBlock Text="ESP32 Deck" FontSize="15" FontWeight="Bold" VerticalAlignment="Center" />
+          <Border Width="1" Background="{StaticResource Line}" Margin="4,2" />
+          <TextBlock Text="Profil" Classes="muted" VerticalAlignment="Center" />
+          <TextBox Text="{Binding Editor.ProfileName}" Width="170" MaxLength="40"
+                   IsEnabled="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          <Button Classes="flat" Content="•••" ToolTip.Tip="Fichier du profil">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem Header="Ouvrir le dossier du profil" Command="{Binding OpenProfileFolderCommand}" />
+                <MenuItem Header="Relire le profil du disque" Click="OnReloadProfile" />
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Modifications non enregistrées" Classes="error" VerticalAlignment="Center"
+                     IsVisible="{Binding Editor.IsDirty, FallbackValue=False}" Margin="0,0,4,0" />
+          <Button Content="Annuler" Click="OnRevert" IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" />
+          <Button Classes="primary" Content="{Binding CommitText}" Command="{Binding CommitCommand}"
+                  IsEnabled="{Binding Editor.IsDirty, FallbackValue=False}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Journal -->
+    <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+      <StackPanel>
+        <Grid ColumnDefinitions="Auto,*" Margin="10,4">
+          <ToggleButton Content="Journal" IsChecked="{Binding IsLogOpen}" CornerRadius="6" Padding="10,4" FontSize="12" />
+          <TextBlock Grid.Column="1" Text="{Binding LastLog}" Classes="muted" TextWrapping="NoWrap"
+                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" />
+        </Grid>
+        <ListBox ItemsSource="{Binding LogLines}" IsVisible="{Binding IsLogOpen}" Height="150" Background="#0b0d10">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="16,3" />
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="FontSize" Value="12" />
+            </Style>
+          </ListBox.Styles>
+        </ListBox>
+      </StackPanel>
+    </Border>
+
+    <Panel>
+      <!-- Profil illisible -->
+      <StackPanel IsVisible="{Binding IsProfileBroken}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14" MaxWidth="520">
+        <TextBlock Text="Le fichier du profil est illisible" FontSize="18" FontWeight="Bold" />
+        <TextBlock Text="{Binding ProfileError}" Classes="error" />
+        <TextBlock Classes="muted" Text="Rien n'est envoyé à l'appareil tant que le profil n'est pas réparé. Repartir d'un profil neuf conserve l'ancien fichier dans le même dossier." />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Classes="primary" Content="Réessayer" Command="{Binding ReloadProfileCommand}" />
+          <Button Content="Ouvrir le dossier" Command="{Binding OpenProfileFolderCommand}" />
+          <Button Content="Repartir d'un profil neuf" Command="{Binding StartFreshCommand}" />
+        </StackPanel>
+      </StackPanel>
+
+      <Grid ColumnDefinitions="256,*,312" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}">
+
+        <!-- Colonne gauche : appareil, pages, bibliothèque -->
+        <Border Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+          <ScrollViewer>
+            <StackPanel Margin="14" Spacing="20">
+              <Border Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1" CornerRadius="9" Padding="12">
+                <StackPanel Spacing="4">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="8" Height="8" Fill="{Binding StatusBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding DeviceText}" Classes="muted" />
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                    <TextBlock Text="Luminosité" Classes="muted" />
+                    <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Editor.Brightness, StringFormat={}{0} %, FallbackValue=''}" />
+                  </Grid>
+                  <Slider Minimum="5" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
+                          Value="{Binding Editor.Brightness, FallbackValue=70}" Margin="0,-6,0,-10" />
+                </StackPanel>
+              </Border>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="12,-8,0,-8">
+                <StackPanel VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="8" Height="8" Fill="{Binding ObsBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="OBS" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding ObsText}" Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="flat" Content="Régler…" FontSize="12" Click="OnObsSettings" />
+              </Grid>
+
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="PAGES" Classes="section" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="flat" Content="+ Ajouter" FontSize="12" Click="OnAddPage" />
+                </Grid>
+                <ListBox Classes="pages" ItemsSource="{Binding Editor.Pages}" SelectedItem="{Binding Editor.SelectedPage}" Background="Transparent">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="app:PageItem">
+                      <Grid ColumnDefinitions="*,Auto" Margin="{Binding Indent}">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="départ" Classes="muted" FontSize="11" IsVisible="{Binding IsStart}"
+                                   ToolTip.Tip="Page affichée au démarrage de l'appareil" />
+                        <TextBlock Grid.Column="1" Text="non reliée" Classes="error" FontSize="11" IsVisible="{Binding IsUnreachable}"
+                                   ToolTip.Tip="Aucune touche n'ouvre cette sous-page" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </StackPanel>
+
+              <StackPanel Spacing="8">
+                <TextBlock Text="ACTIONS" Classes="section" />
+                <ItemsControl x:Name="LibraryList" ItemsSource="{Binding Editor.LibraryGroups}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:LibraryGroup">
+                      <StackPanel Spacing="5" Margin="0,0,0,12">
+                        <TextBlock Text="{Binding Name}" Classes="muted" />
+                        <ItemsControl ItemsSource="{Binding Items}">
+                          <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="5" /></ItemsPanelTemplate>
+                          </ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="app:LibraryItem">
+                              <Border Classes="libraryItem" PointerPressed="OnDragSourcePressed" PointerMoved="OnDragSourceMoved" PointerReleased="OnLibraryItemReleased">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                  <Image Source="{Binding Image}" Width="26" Height="26" />
+                                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- Centre : page en cours -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="24,18">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <StackPanel>
+              <TextBox x:Name="PageTitle" Classes="title" Text="{Binding Editor.PageName}" MaxLength="30"
+                       PlaceholderText="Nom de la page" ToolTip.Tip="Cliquez pour renommer la page" Margin="-7,0,10,0" />
+              <TextBlock Text="{Binding Editor.PageInfo}" Classes="muted" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1"
+                    CornerRadius="8" Padding="3" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton Classes="segment" GroupName="grid" Content="Grille 3×3" IsChecked="{Binding Editor.Is3x3, FallbackValue=False}" />
+                <RadioButton Classes="segment" GroupName="grid" Content="Grille 4×3" IsChecked="{Binding Editor.Is4x3, FallbackValue=False}" />
+              </StackPanel>
+            </Border>
+            <Button Grid.Column="2" Classes="flat" Content="•••" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="Actions sur la page">
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem Header="Monter" Command="{Binding Editor.MovePageUpCommand}" />
+                  <MenuItem Header="Descendre" Command="{Binding Editor.MovePageDownCommand}" />
+                  <MenuItem Header="Afficher au démarrage de l'appareil" Command="{Binding Editor.MakeStartPageCommand}" />
+                  <MenuItem Header="Transformer en page principale" Command="{Binding Editor.MakeRootPageCommand}" />
+                  <Separator />
+                  <MenuItem Header="Supprimer la page…" Click="OnRemovePage" />
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </Grid>
+
+          <!-- Même disposition que le firmware : 480×480, marges de 16, en-tête de 28, grille de 448×388 -->
+          <Viewbox Grid.Row="1" MaxWidth="600" MaxHeight="600" Margin="0,16">
+            <Border Background="#0b0d10" BorderBrush="{StaticResource Line}" BorderThickness="10" CornerRadius="30">
+              <!-- Sans arrondi : la hauteur des touches n'est pas entière et la dernière rangée serait rognée -->
+              <Grid Width="480" Height="480" RowDefinitions="16,28,12,388,*" UseLayoutRounding="False">
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="16,0">
+                  <Ellipse Width="8" Height="8" Fill="#22c55e" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Editor.PageName}" FontSize="16" Margin="8,0"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="PC connecté" FontSize="14" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
+                </Grid>
+                <ItemsControl x:Name="TileGrid" Grid.Row="3" ItemsSource="{Binding Editor.Tiles}" Margin="16,0">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="3" Columns="{Binding Editor.Columns, FallbackValue=4}"
+                                   RowSpacing="{Binding Editor.TileSpacing, FallbackValue=10}"
+                                   ColumnSpacing="{Binding Editor.TileSpacing, FallbackValue=10}" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:TileViewModel">
+                      <Border Classes="tile" Classes.empty="{Binding IsEmpty}" Classes.selected="{Binding IsSelected}"
+                              DragDrop.AllowDrop="True" PointerPressed="OnTilePressed" PointerMoved="OnDragSourceMoved"
+                              DoubleTapped="OnTileDoubleTapped" KeyDown="OnTileKeyDown">
+                        <Panel>
+                          <StackPanel VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasButton}">
+                            <Image Source="{Binding Image}" Width="{Binding IconSize}" Height="{Binding IconSize}"
+                                   IsVisible="{Binding Image, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Text="{Binding Label}" FontSize="{Binding LabelSize}" Foreground="{StaticResource TextLabel}"
+                                       TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Ellipse Width="9" Height="9" Fill="{StaticResource Warning}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4"
+                                   IsVisible="{Binding HasActionError}" ToolTip.Tip="{Binding ActionError}" />
+                          <TextBlock Text="‹ Retour" FontSize="14" IsVisible="{Binding IsBack}" Foreground="{StaticResource TextLabel}"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          <TextBlock Text="+" FontSize="26" IsVisible="{Binding IsEmpty}" Foreground="#343a44"
+                                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Panel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl Grid.Row="4" ItemsSource="{Binding Editor.PageDots}" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:PageDot">
+                      <Border Width="{Binding Width}" Height="6" CornerRadius="3" Background="{Binding Color}" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </Border>
+          </Viewbox>
+
+          <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center"
+                     Text="Glissez une action sur une touche, ou une touche sur une autre pour les échanger. Double-cliquez sur un dossier pour l'ouvrir." />
+        </Grid>
+
+        <!-- Colonne droite : touche sélectionnée -->
+        <Border Grid.Column="2" Background="{StaticResource PanelBg}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+          <app:ButtonPanel x:Name="Properties" />
+        </Border>
+      </Grid>
+    </Panel>
+  </DockPanel>
+</Window>

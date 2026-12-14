@@ -1,0 +1,492 @@
+#include "ui.h"
+
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include <lvgl.h>
+
+#include <map>
+#include <vector>
+
+#include "display.h"
+#include "pclink.h"
+#include "protocol.h"
+#include "store.h"
+
+namespace ui {
+
+// --- Couleurs (reprises de la maquette) ---
+static const uint32_t C_BG = 0x0b0d10;
+static const uint32_t C_TILE = 0x1c2027;
+static const uint32_t C_TILE_BORDER = 0x2a2f38;
+static const uint32_t C_TILE_PRESSED = 0x2a303a;
+static const uint32_t C_TEXT = 0xe6e8eb;
+static const uint32_t C_LABEL = 0xc9cdd3;
+static const uint32_t C_MUTED = 0x8a919c;
+static const uint32_t C_ACCENT = 0x3b82f6;
+static const uint32_t C_ACCENT_BG = 0x13243f;
+static const uint32_t C_ALERT = 0xef4444;
+static const uint32_t C_ALERT_BG = 0x3a1416;
+static const uint32_t C_ALERT_TEXT = 0xfecaca;
+static const uint32_t C_CONNECTED = 0x22c55e;
+static const uint32_t C_DOT_OFF = 0x343a44;
+
+static const char *CONFIG_PATH = "/config.json";
+
+// --- Configuration ---
+struct ButtonCfg {
+  int pos;
+  String id, label, icon, nav;
+};
+
+struct PageCfg {
+  String id, name, parent;
+  std::vector<ButtonCfg> buttons;
+};
+
+// Surcharge d'apparence envoyee par le PC (SET_STATE)
+struct ButtonState {
+  String style, label, icon;
+};
+
+static int cols = 4, rows = 3;
+static std::vector<PageCfg> pages;
+static String startPage;
+static String cfgSha;
+static std::map<String, ButtonState> states;
+static std::map<String, lv_img_dsc_t *> icons;
+static int current = -1;
+static bool connected = false;
+static int brightness = 70;
+static bool lit = false;  // retroeclairage allume apres le premier rendu
+
+// --- Objets LVGL ---
+struct Tile {
+  lv_obj_t *obj;
+  lv_obj_t *img;
+  lv_obj_t *label;
+  const ButtonCfg *cfg;  // nullptr pour la touche retour
+};
+
+static lv_obj_t *statusDot, *titleLabel, *statusLabel;
+static lv_obj_t *grid, *dots, *emptyMsg;
+static std::vector<Tile> tiles;
+static lv_coord_t colDsc[5], rowDsc[4];
+
+static void render();
+
+// --- Icones : fichiers DKI1 (RGB565 + alpha), chargees en PSRAM ---
+static lv_img_dsc_t *loadIcon(const String &path) {
+  if (path.isEmpty()) return nullptr;
+  auto it = icons.find(path);
+  if (it != icons.end()) return it->second;
+
+  File f = LittleFS.open(path, "r");
+  if (!f) return nullptr;
+  uint8_t h[12];
+  if (f.read(h, sizeof(h)) != sizeof(h) || memcmp(h, "DKI1", 4) != 0 || h[8] != 1) return nullptr;
+  uint16_t w = h[4] | (h[5] << 8);
+  uint16_t ht = h[6] | (h[7] << 8);
+  if (w == 0 || ht == 0 || w > 160 || ht > 160) return nullptr;
+
+  size_t size = (size_t)w * ht * 3;
+  auto *data = (uint8_t *)ps_malloc(size);
+  if (!data) return nullptr;
+  if (f.read(data, size) != size) {
+    free(data);
+    return nullptr;
+  }
+  auto *dsc = (lv_img_dsc_t *)calloc(1, sizeof(lv_img_dsc_t));
+  dsc->header.cf = LV_IMG_CF_TRUE_COLOR_ALPHA;
+  dsc->header.w = w;
+  dsc->header.h = ht;
+  dsc->data_size = size;
+  dsc->data = data;
+  icons[path] = dsc;
+  return dsc;
+}
+
+static void freeIcons() {
+  for (auto &kv : icons) {
+    free((void *)kv.second->data);
+    free(kv.second);
+  }
+  icons.clear();
+  lv_img_cache_invalidate_src(nullptr);
+}
+
+// --- Configuration ---
+static int findPage(const String &id) {
+  for (size_t i = 0; i < pages.size(); i++)
+    if (pages[i].id == id) return i;
+  return -1;
+}
+
+static void loadConfig() {
+  pages.clear();
+  startPage = "";
+  cfgSha = store::sha256File(CONFIG_PATH);
+
+  File f = LittleFS.open(CONFIG_PATH, "r");
+  if (!f) return;
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f);
+  if (err) {
+    pclink::log("E", "config.json invalide : %s", err.c_str());
+    return;
+  }
+
+  cols = strcmp(doc["grid"] | "4x3", "3x3") == 0 ? 3 : 4;
+  rows = 3;
+  brightness = doc["brightness"] | 70;
+
+  for (JsonObject p : doc["pages"].as<JsonArray>()) {
+    PageCfg page;
+    page.id = p["id"] | "";
+    page.name = p["name"] | "";
+    page.parent = p["parent"] | "";
+    if (page.id.isEmpty()) continue;
+    for (JsonObject b : p["buttons"].as<JsonArray>()) {
+      ButtonCfg btn;
+      btn.pos = b["pos"] | -1;
+      btn.id = b["id"] | "";
+      btn.label = b["label"] | "";
+      btn.icon = b["icon"] | "";
+      btn.nav = b["nav"] | "";
+      if (btn.pos >= 0 && btn.pos < cols * rows) page.buttons.push_back(btn);
+    }
+    pages.push_back(page);
+  }
+  startPage = doc["startPage"] | (pages.empty() ? "" : pages[0].id.c_str());
+}
+
+// Page racine (sans parent) dont descend une page
+static int rootOf(int index) {
+  for (int guard = 0; index >= 0 && !pages[index].parent.isEmpty() && guard < 16; guard++) {
+    int parent = findPage(pages[index].parent);
+    if (parent < 0) break;
+    index = parent;
+  }
+  return index;
+}
+
+// --- Navigation ---
+static void goToPage(int index, bool notify) {
+  if (index < 0 || index >= (int)pages.size()) return;
+  current = index;
+  render();
+  if (notify) {
+    JsonDocument doc;
+    doc["page"] = pages[index].id;
+    pclink::emitJson(proto::PAGE, doc);
+  }
+}
+
+// Les changements de page sont differes : on ne detruit pas une touche
+// pendant que LVGL traite son evenement.
+static void asyncGoTo(void *index) { goToPage((int)(intptr_t)index, true); }
+
+static void requestPage(int index) {
+  if (index >= 0) lv_async_call(asyncGoTo, (void *)(intptr_t)index);
+}
+
+static void swipe(int direction) {
+  if (current < 0 || !pages[current].parent.isEmpty()) return;
+  std::vector<int> roots;
+  for (size_t i = 0; i < pages.size(); i++)
+    if (pages[i].parent.isEmpty()) roots.push_back(i);
+  for (size_t i = 0; i < roots.size(); i++) {
+    if (roots[i] != current) continue;
+    int next = (int)i + direction;
+    if (next >= 0 && next < (int)roots.size()) requestPage(roots[next]);
+    return;
+  }
+}
+
+// --- Apparence d'une touche ---
+static void applyLook(Tile &t) {
+  uint32_t bg = C_TILE, border = C_TILE_BORDER, text = C_LABEL;
+  String label = t.cfg ? t.cfg->label : String(LV_SYMBOL_LEFT " Retour");
+  String icon = t.cfg ? t.cfg->icon : String();
+
+  if (t.cfg) {
+    auto it = states.find(t.cfg->id);
+    if (it != states.end()) {
+      const ButtonState &s = it->second;
+      if (s.style == "accent") {
+        bg = C_ACCENT_BG, border = C_ACCENT, text = C_TEXT;
+      } else if (s.style == "alert") {
+        bg = C_ALERT_BG, border = C_ALERT, text = C_ALERT_TEXT;
+      }
+      if (!s.label.isEmpty()) label = s.label;
+      if (!s.icon.isEmpty()) icon = s.icon;
+    }
+  }
+
+  lv_obj_set_style_bg_color(t.obj, lv_color_hex(bg), 0);
+  lv_obj_set_style_bg_color(t.obj, bg == C_TILE ? lv_color_hex(C_TILE_PRESSED) : lv_color_lighten(lv_color_hex(bg), LV_OPA_20),
+                            LV_STATE_PRESSED);
+  lv_obj_set_style_border_color(t.obj, lv_color_hex(border), 0);
+  lv_obj_set_style_text_color(t.label, lv_color_hex(text), 0);
+  lv_label_set_text(t.label, label.c_str());
+
+  lv_img_dsc_t *dsc = loadIcon(icon);
+  if (dsc) {
+    lv_img_set_src(t.img, dsc);
+    lv_obj_clear_flag(t.img, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(t.img, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
+static void sendButton(const ButtonCfg &cfg, const char *ev) {
+  JsonDocument doc;
+  doc["page"] = pages[current].id;
+  doc["btn"] = cfg.id;
+  doc["ev"] = ev;
+  pclink::emitJson(proto::BUTTON, doc);
+}
+
+static void tileEvent(lv_event_t *e) {
+  lv_event_code_t code = lv_event_get_code(e);
+  Tile &t = tiles[(int)(intptr_t)lv_event_get_user_data(e)];
+
+  if (!t.cfg) {  // touche retour
+    if (code == LV_EVENT_CLICKED) requestPage(findPage(pages[current].parent));
+    return;
+  }
+  if (!t.cfg->nav.isEmpty()) {  // dossier : navigation locale
+    if (code == LV_EVENT_CLICKED) requestPage(findPage(t.cfg->nav));
+    return;
+  }
+  switch (code) {
+    case LV_EVENT_PRESSED: sendButton(*t.cfg, "down"); break;
+    case LV_EVENT_RELEASED: sendButton(*t.cfg, "up"); break;
+    case LV_EVENT_SHORT_CLICKED: sendButton(*t.cfg, "click"); break;
+    case LV_EVENT_LONG_PRESSED: sendButton(*t.cfg, "long"); break;
+    default: break;
+  }
+}
+
+static void gestureEvent(lv_event_t *e) {
+  lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
+  if (dir == LV_DIR_LEFT) swipe(1);
+  else if (dir == LV_DIR_RIGHT) swipe(-1);
+}
+
+static void addTile(int pos, const ButtonCfg *cfg) {
+  lv_obj_t *obj = lv_obj_create(grid);
+  lv_obj_set_grid_cell(obj, LV_GRID_ALIGN_STRETCH, pos % cols, 1, LV_GRID_ALIGN_STRETCH, pos / cols, 1);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_style_radius(obj, 14, 0);
+  lv_obj_set_style_border_width(obj, 2, 0);
+  lv_obj_set_style_pad_all(obj, 6, 0);
+  lv_obj_set_style_pad_row(obj, 8, 0);
+  lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+  lv_obj_t *img = lv_img_create(obj);
+  lv_obj_t *label = lv_label_create(obj);
+  lv_obj_set_width(label, LV_PCT(100));
+  lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_font(label, cols == 3 ? &deck_font_16 : &deck_font_14, 0);
+
+  tiles.push_back({obj, img, label, cfg});
+  int index = tiles.size() - 1;
+  lv_obj_add_event_cb(obj, tileEvent, LV_EVENT_ALL, (void *)(intptr_t)index);
+  applyLook(tiles[index]);
+}
+
+static void renderHeader() {
+  lv_obj_set_style_bg_color(statusDot, lv_color_hex(connected ? C_CONNECTED : C_DOT_OFF), 0);
+  lv_label_set_text(statusLabel, connected ? "PC connecté" : "PC déconnecté");
+  lv_label_set_text(titleLabel, current >= 0 ? pages[current].name.c_str() : "ESP32 Deck");
+}
+
+static void renderDots() {
+  lv_obj_clean(dots);
+  if (current < 0) return;
+  int root = rootOf(current);
+  for (size_t i = 0; i < pages.size(); i++) {
+    if (!pages[i].parent.isEmpty()) continue;
+    lv_obj_t *dot = lv_obj_create(dots);
+    bool active = (int)i == root;
+    lv_obj_set_size(dot, active ? 18 : 6, 6);
+    lv_obj_set_style_radius(dot, 3, 0);
+    lv_obj_set_style_border_width(dot, 0, 0);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(active ? C_ACCENT : C_DOT_OFF), 0);
+  }
+}
+
+static void render() {
+  lv_obj_clean(grid);
+  tiles.clear();
+  tiles.reserve(cols * rows);  // les index des evenements restent valides
+
+  for (int i = 0; i < cols; i++) colDsc[i] = LV_GRID_FR(1);
+  colDsc[cols] = LV_GRID_TEMPLATE_LAST;
+  for (int i = 0; i < rows; i++) rowDsc[i] = LV_GRID_FR(1);
+  rowDsc[rows] = LV_GRID_TEMPLATE_LAST;
+  lv_obj_set_grid_dsc_array(grid, colDsc, rowDsc);
+  lv_obj_set_style_pad_column(grid, cols == 3 ? 14 : 10, 0);
+  lv_obj_set_style_pad_row(grid, cols == 3 ? 14 : 10, 0);
+
+  if (current < 0) {
+    lv_obj_clear_flag(emptyMsg, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_add_flag(emptyMsg, LV_OBJ_FLAG_HIDDEN);
+    const PageCfg &page = pages[current];
+    bool hasBack = !page.parent.isEmpty();
+    if (hasBack) addTile(0, nullptr);
+    for (const ButtonCfg &b : page.buttons) {
+      if (hasBack && b.pos == 0) continue;
+      addTile(b.pos, &b);
+    }
+  }
+  renderHeader();
+  renderDots();
+}
+
+// --- API ---
+void begin() {
+  lv_obj_t *scr = lv_scr_act();
+  lv_obj_set_style_bg_color(scr, lv_color_hex(C_BG), 0);
+  lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(scr, gestureEvent, LV_EVENT_GESTURE, nullptr);
+
+  lv_obj_t *header = lv_obj_create(scr);
+  lv_obj_remove_style_all(header);
+  lv_obj_set_size(header, 448, 28);
+  lv_obj_set_pos(header, 16, 16);
+
+  statusDot = lv_obj_create(header);
+  lv_obj_remove_style_all(statusDot);
+  lv_obj_set_size(statusDot, 8, 8);
+  lv_obj_set_style_radius(statusDot, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(statusDot, LV_OPA_COVER, 0);
+  lv_obj_align(statusDot, LV_ALIGN_LEFT_MID, 0, 0);
+
+  titleLabel = lv_label_create(header);
+  lv_obj_set_style_text_font(titleLabel, &deck_font_16, 0);
+  lv_obj_set_style_text_color(titleLabel, lv_color_hex(C_TEXT), 0);
+  lv_obj_align(titleLabel, LV_ALIGN_LEFT_MID, 16, 0);
+
+  statusLabel = lv_label_create(header);
+  lv_obj_set_style_text_font(statusLabel, &deck_font_14, 0);
+  lv_obj_set_style_text_color(statusLabel, lv_color_hex(C_MUTED), 0);
+  lv_obj_align(statusLabel, LV_ALIGN_RIGHT_MID, 0, 0);
+
+  grid = lv_obj_create(scr);
+  lv_obj_remove_style_all(grid);
+  lv_obj_set_size(grid, 448, 388);
+  lv_obj_set_pos(grid, 16, 56);
+  lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_layout(grid, LV_LAYOUT_GRID);
+
+  dots = lv_obj_create(scr);
+  lv_obj_remove_style_all(dots);
+  lv_obj_set_size(dots, 448, 8);
+  lv_obj_align(dots, LV_ALIGN_BOTTOM_MID, 0, -16);
+  lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(dots, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(dots, 6, 0);
+
+  emptyMsg = lv_label_create(scr);
+  lv_obj_set_style_text_color(emptyMsg, lv_color_hex(C_MUTED), 0);
+  lv_obj_set_style_text_align(emptyMsg, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_text(emptyMsg, "En attente de la configuration\nenvoyée par le PC");
+  lv_obj_center(emptyMsg);
+
+  reload();
+}
+
+void reload() {
+  lv_obj_clean(grid);
+  tiles.clear();
+  freeIcons();
+  states.clear();
+  loadConfig();
+  int start = findPage(startPage);
+  current = start >= 0 ? start : (pages.empty() ? -1 : 0);
+  render();
+  if (lit) display::setBrightness(brightness);
+}
+
+void lightUp() {
+  lit = true;
+  display::setBrightness(brightness);
+}
+
+void showUpdate(int percent) {
+  static lv_obj_t *panel = nullptr, *bar = nullptr, *value = nullptr;
+  if (percent < 0) {
+    if (panel) lv_obj_del(panel);
+    panel = nullptr;
+    return;
+  }
+  if (!panel) {
+    panel = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(panel);
+    lv_obj_set_size(panel, 480, 480);
+    lv_obj_set_style_bg_color(panel, lv_color_hex(C_BG), 0);
+    lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+    lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);  // bloque les touches pendant la mise a jour
+
+    lv_obj_t *title = lv_label_create(panel);
+    lv_obj_set_style_text_color(title, lv_color_hex(C_TEXT), 0);
+    lv_label_set_text(title, "Mise à jour du firmware");
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, -36);
+
+    bar = lv_bar_create(panel);
+    lv_obj_set_size(bar, 320, 10);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(C_TILE), 0);
+    lv_obj_set_style_bg_color(bar, lv_color_hex(C_ACCENT), LV_PART_INDICATOR);
+    lv_obj_align(bar, LV_ALIGN_CENTER, 0, 0);
+
+    value = lv_label_create(panel);
+    lv_obj_set_style_text_font(value, &deck_font_14, 0);
+    lv_obj_set_style_text_color(value, lv_color_hex(C_MUTED), 0);
+    lv_obj_align(value, LV_ALIGN_CENTER, 0, 30);
+  }
+  lv_bar_set_value(bar, percent, LV_ANIM_OFF);
+  lv_label_set_text_fmt(value, percent < 100 ? "%d %% — ne pas débrancher" : "Redémarrage…", percent);
+}
+
+bool setState(const uint8_t *json, size_t len) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json, len)) return false;
+  String id = doc["btn"] | "";
+  if (id.isEmpty()) return false;
+
+  if (doc["clear"] | false) {
+    states.erase(id);
+  } else {
+    ButtonState &s = states[id];
+    if (doc["style"].is<const char *>()) s.style = doc["style"].as<const char *>();
+    if (doc["label"].is<const char *>()) s.label = doc["label"].as<const char *>();
+    if (doc["icon"].is<const char *>()) s.icon = doc["icon"].as<const char *>();
+  }
+  for (Tile &t : tiles)
+    if (t.cfg && t.cfg->id == id) applyLook(t);
+  return true;
+}
+
+bool showPage(const char *id) {
+  int index = findPage(id);
+  if (index < 0) return false;
+  goToPage(index, false);
+  return true;
+}
+
+void setConnected(bool value) {
+  connected = value;
+  if (!connected) {
+    states.clear();  // les retours d'etat n'ont plus de sens sans le PC
+    for (Tile &t : tiles) applyLook(t);
+  }
+  renderHeader();
+}
+
+String configSha() { return cfgSha; }
+
+}  // namespace ui

@@ -1,0 +1,26 @@
+# Sauvegardes de flash : elles peuvent contenir des mots de passe Wi-Fi
+backup/
+*.bin
+
+# PlatformIO / ESP-IDF (generes a la compilation)
+.pio/
+.dummy/
+managed_components/
+sdkconfig.*
+
+# .NET
+bin/
+obj/
+*.user
+
+# Reglages personnels
+.vs/
+.vscode/
+.idea/
+profile.json
+settings.json
+
+__pycache__/
+*.log
+Thumbs.db
+.DS_Store

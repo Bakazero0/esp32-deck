@@ -1,0 +1,378 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using EspDeck.Core.Obs;
+using EspDeck.Core.Profiles;
+
+namespace EspDeck.App;
+
+/// <summary>Ligne de la liste des pages.</summary>
+public sealed partial class PageItem(PageDef page, int depth) : ObservableObject
+{
+    public PageDef Page => page;
+    public string Name => page.Name.Length == 0 ? "(sans nom)" : page.Name;
+    public Avalonia.Thickness Indent => new(depth * 18, 0, 0, 0);
+    public bool IsChild => depth > 0;
+
+    [ObservableProperty] private bool _isStart;
+    [ObservableProperty] private bool _isUnreachable;
+
+    public void RefreshName() => OnPropertyChanged(nameof(Name));
+}
+
+/// <summary>Point de pagination en bas de l'écran : un par page principale.</summary>
+public sealed record PageDot(bool Active)
+{
+    public double Width => Active ? 18 : 6;
+    public string Color => Active ? "#3b82f6" : "#343a44";
+}
+
+/// <summary>
+/// Édite une copie de travail du profil. Rien n'est enregistré ni envoyé avant <see cref="Commit"/>.
+/// </summary>
+public sealed partial class EditorViewModel : ObservableObject
+{
+    private Profile _work;
+    private string _savedJson;
+    private PageDef _page;
+    private bool _rebuilding;
+
+    [ObservableProperty] private bool _isDirty;
+    [ObservableProperty] private TileViewModel? _selectedTile;
+
+    public ObservableCollection<PageItem> Pages { get; } = [];
+    public ObservableCollection<TileViewModel> Tiles { get; } = [];
+    public IReadOnlyList<PageItem> NavTargets { get; private set; } = [];
+    public IReadOnlyList<LibraryGroup> LibraryGroups => Library.Groups;
+
+    /// <summary>Dernier état connu d'OBS : scènes et sources proposées pour les touches.</summary>
+    public ObsState Obs { get; private set; } = new();
+
+    public void ShowObs(ObsState state)
+    {
+        var old = Obs;
+        Obs = state;
+        if (old.IsConnected != state.IsConnected || !old.Scenes.SequenceEqual(state.Scenes)
+                                                 || !old.AudioInputs.SequenceEqual(state.AudioInputs))
+            foreach (var tile in Tiles) tile.Refresh();
+    }
+
+    /// <summary>La luminosité s'applique tout de suite à l'appareil.</summary>
+    public event Action<int>? BrightnessChanged;
+
+    public EditorViewModel(Profile profile)
+    {
+        _savedJson = ProfileStore.Serialize(profile);
+        _work = ProfileStore.Deserialize(_savedJson);
+        _page = _work.FindPage(_work.StartPage)!;
+        Rebuild();
+    }
+
+    // --- Profil ---
+
+    public string ProfileName
+    {
+        get => _work.Name;
+        set
+        {
+            if (value is null || value == _work.Name) return;
+            _work.Name = value;
+            Touch();
+        }
+    }
+
+    public int Columns => _work.Columns;
+
+    public bool Is4x3
+    {
+        get => Columns == 4;
+        set { if (value) SetGrid("4x3"); }
+    }
+
+    public bool Is3x3
+    {
+        get => Columns == 3;
+        set { if (value) SetGrid("3x3"); }
+    }
+
+    public double TileSpacing => Columns == 3 ? 14 : 10;
+
+    private void SetGrid(string grid)
+    {
+        if (_work.Grid == grid) return;
+        _work.Grid = grid;
+        Rebuild();
+        Touch();
+    }
+
+    public int Brightness
+    {
+        get => _work.Brightness;
+        set
+        {
+            if (value == _work.Brightness) return;
+            _work.Brightness = value;
+            OnPropertyChanged();
+            BrightnessChanged?.Invoke(value);
+            Touch();
+        }
+    }
+
+    /// <summary>À appeler après chaque modification de la copie de travail.</summary>
+    public void Touch()
+    {
+        IsDirty = ProfileStore.Serialize(_work) != _savedJson;
+        OnPropertyChanged(nameof(PageInfo));
+        RefreshPageLinks();
+    }
+
+    /// <summary>Copie figée du profil en cours d'édition.</summary>
+    public Profile Snapshot() => ProfileStore.Deserialize(ProfileStore.Serialize(_work));
+
+    /// <summary>Le profil en cours devient la référence (après enregistrement).</summary>
+    public void MarkSaved()
+    {
+        _savedJson = ProfileStore.Serialize(_work);
+        IsDirty = false;
+    }
+
+    /// <summary>Abandonne les modifications depuis le dernier enregistrement.</summary>
+    public void Revert()
+    {
+        int brightness = _work.Brightness;
+        _work = ProfileStore.Deserialize(_savedJson);
+        _page = _work.FindPage(_page.Id) ?? _work.FindPage(_work.StartPage)!;
+        Rebuild();
+        Touch();
+        OnPropertyChanged(string.Empty);
+        if (_work.Brightness != brightness) BrightnessChanged?.Invoke(_work.Brightness);
+    }
+
+    // --- Pages ---
+
+    public PageItem? SelectedPage
+    {
+        get => Pages.FirstOrDefault(p => p.Page == _page);
+        set { if (!_rebuilding && value is not null) ShowPage(value.Page); }
+    }
+
+    public string PageName
+    {
+        get => _page.Name;
+        set
+        {
+            if (value is null || value == _page.Name) return;
+            _page.Name = value;
+            OnPropertyChanged();
+            SelectedPage?.RefreshName();
+            Touch();
+        }
+    }
+
+    public bool IsChildPage => _page.Parent is not null;
+    public bool IsStartPage => _work.StartPage == _page.Id;
+
+    /// <summary>"8 touches sur 12", et les touches que la grille 3×3 ne montre pas.</summary>
+    public string PageInfo
+    {
+        get
+        {
+            int slots = Columns * _work.Rows;
+            int first = IsChildPage ? 1 : 0;
+            int used = _page.Buttons.Count(b => b.Pos >= first && b.Pos < slots);
+            int hidden = _page.Buttons.Count(b => b.Pos >= slots);
+            var text = $"{used} touche{(used > 1 ? "s" : "")} sur {slots - first}";
+            return hidden == 0 ? text : $"{text} · {hidden} masquée{(hidden > 1 ? "s" : "")} (visible{(hidden > 1 ? "s" : "")} en 4×3)";
+        }
+    }
+
+    public IReadOnlyList<PageDot> PageDots
+    {
+        get
+        {
+            var root = _page;
+            while (_work.FindPage(root.Parent) is { } parent) root = parent;
+            return _work.Pages.Where(p => p.Parent is null).Select(p => new PageDot(p == root)).ToList();
+        }
+    }
+
+    public void ShowPage(PageDef page)
+    {
+        if (page == _page) return;
+        _page = page;
+        SelectedTile = null;
+        Rebuild();
+    }
+
+    public void ShowPage(string? id)
+    {
+        if (_work.FindPage(id) is { } page) ShowPage(page);
+    }
+
+    public void ShowParentPage() => ShowPage(_page.Parent);
+
+    [RelayCommand]
+    private void AddPage()
+    {
+        ShowPage(_work.AddPage("Nouvelle page"));
+        Touch();
+    }
+
+    /// <summary>Crée une sous-page et y relie la touche sélectionnée.</summary>
+    [RelayCommand]
+    private void AddChildPage()
+    {
+        if (SelectedTile?.Def is not { Nav: not null } button) return;
+        button.Nav = _work.AddPage(button.Label.Length > 0 ? button.Label : ProfileEditing.DefaultFolderName, _page.Id).Id;
+        Rebuild();
+        Touch();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemovePage))]
+    private void RemovePage()
+    {
+        var next = _work.FindPage(_page.Parent) ?? _work.Sibling(_page, -1) ?? _work.Sibling(_page, 1);
+        _work.RemovePage(_page);
+        _page = next ?? _work.FindPage(_work.StartPage)!;
+        SelectedTile = null;
+        Rebuild();
+        Touch();
+    }
+
+    private bool CanRemovePage() => _work.Pages.Count > 1;
+
+    /// <summary>Nombre de touches perdues si la page est supprimée.</summary>
+    public int ButtonCount => _page.Buttons.Count;
+
+    [RelayCommand(CanExecute = nameof(CanMovePageUp))]
+    private void MovePageUp() => MovePage(-1);
+
+    [RelayCommand(CanExecute = nameof(CanMovePageDown))]
+    private void MovePageDown() => MovePage(1);
+
+    private bool CanMovePageUp() => _work.Sibling(_page, -1) is not null;
+    private bool CanMovePageDown() => _work.Sibling(_page, 1) is not null;
+
+    private void MovePage(int offset)
+    {
+        _work.MovePage(_page, offset);
+        Rebuild();
+        Touch();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMakeStartPage))]
+    private void MakeStartPage()
+    {
+        _work.StartPage = _page.Id;
+        Rebuild();
+        Touch();
+    }
+
+    private bool CanMakeStartPage() => !IsStartPage;
+
+    [RelayCommand(CanExecute = nameof(IsChildPage))]
+    private void MakeRootPage()
+    {
+        _page.Parent = null;
+        Rebuild();
+        Touch();
+    }
+
+    // --- Touches ---
+
+    partial void OnSelectedTileChanged(TileViewModel? oldValue, TileViewModel? newValue)
+    {
+        if (oldValue is not null) oldValue.IsSelected = false;
+        if (newValue is not null) newValue.IsSelected = true;
+    }
+
+    /// <summary>Change le libellé d'une touche, et le nom de la sous-page qu'elle ouvre.</summary>
+    public void RenameButton(ButtonDef button, string label)
+    {
+        if (_work.RenameButton(_page, button, label) is { } renamed) Pages.FirstOrDefault(p => p.Page == renamed)?.RefreshName();
+    }
+
+    /// <summary>Clic dans la bibliothèque : emplacement vide sélectionné, sinon le premier libre.</summary>
+    /// <returns>False si la page est pleine.</returns>
+    public bool AddToFreeSlot(LibraryItem item)
+    {
+        var tile = SelectedTile is { IsEmpty: true } ? SelectedTile : Tiles.FirstOrDefault(t => t.IsEmpty);
+        if (tile is null) return false;
+        Place(item, tile.Pos);
+        return true;
+    }
+
+    /// <summary>Pose une touche neuve ; remplace celle qui s'y trouve.</summary>
+    public void Place(LibraryItem item, int pos)
+    {
+        if (IsReserved(pos)) return;
+        var button = new ButtonDef
+        {
+            Pos = pos, Id = ProfileEditing.NewId("t"), Label = item.Label, Icon = item.Icon, Action = item.Action,
+        };
+        if (item.IsFolder) button.Nav = _work.AddPage(item.Label, _page.Id).Id;
+        _page.Buttons.RemoveAll(b => b.Pos == pos);
+        _page.Buttons.Add(button);
+        Rebuild(selectPos: pos);
+        Touch();
+    }
+
+    public void MoveTile(int from, int to)
+    {
+        if (from == to || IsReserved(from) || IsReserved(to)) return;
+        _page.MoveButton(from, to);
+        Rebuild(selectPos: to);
+        Touch();
+    }
+
+    [RelayCommand]
+    private void RemoveButton()
+    {
+        if (SelectedTile?.Def is not { } button) return;
+        _page.Buttons.Remove(button);
+        Rebuild();
+        Touch();
+    }
+
+    // La première case d'une sous-page est occupée par la touche retour
+    private bool IsReserved(int pos) => IsChildPage && pos == 0;
+
+    // --- Affichage ---
+
+    private void Rebuild(int? selectPos = null)
+    {
+        int? selected = selectPos ?? SelectedTile?.Pos;
+
+        _rebuilding = true;
+        Pages.Clear();
+        foreach (var (page, depth) in _work.PageTree()) Pages.Add(new PageItem(page, depth));
+        NavTargets = Pages.Where(p => p.Page != _page).ToList();
+        _rebuilding = false;
+        RefreshPageLinks();
+
+        SelectedTile = null;
+        Tiles.Clear();
+        for (int pos = 0; pos < Columns * _work.Rows; pos++)
+        {
+            bool back = IsReserved(pos);
+            Tiles.Add(new TileViewModel(this, pos, back ? null : _page.Buttons.FirstOrDefault(b => b.Pos == pos), back));
+        }
+        SelectedTile = Tiles.FirstOrDefault(t => t.Pos == selected && !t.IsBack);
+
+        OnPropertyChanged(string.Empty);
+        foreach (var command in new IRelayCommand[]
+                 { RemovePageCommand, MovePageUpCommand, MovePageDownCommand, MakeStartPageCommand, MakeRootPageCommand })
+            command.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>Signale la page de démarrage et les sous-pages qu'aucune touche n'ouvre.</summary>
+    private void RefreshPageLinks()
+    {
+        var linked = _work.Pages.SelectMany(p => p.Buttons).Select(b => b.Nav).ToHashSet();
+        foreach (var item in Pages)
+        {
+            item.IsStart = item.Page.Id == _work.StartPage;
+            item.IsUnreachable = item.IsChild && !linked.Contains(item.Page.Id);
+        }
+    }
+}

@@ -1,0 +1,44 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.ObsWindow"
+        x:DataType="app:MainViewModel"
+        Title="Liaison avec OBS"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="460" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="16">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Ellipse Width="8" Height="8" Fill="{Binding ObsBrush}" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding ObsText}" FontWeight="SemiBold" />
+    </StackPanel>
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="1. DANS OBS" Classes="section" />
+      <TextBlock TextWrapping="Wrap" Text="Outils → Paramètres du serveur WebSocket → cochez « Activer le serveur WebSocket », puis OK." />
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Text="2. ICI" Classes="section" />
+      <Button Classes="primary" Content="Reprendre les réglages d'OBS" Click="OnImport" />
+      <TextBlock x:Name="ImportInfo" Classes="muted" Text="Lit le port et le mot de passe dans la configuration d'OBS sur cet ordinateur." />
+    </StackPanel>
+
+    <Expander Header="Réglage manuel" HorizontalAlignment="Stretch">
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,8,Auto,8,Auto">
+        <TextBlock Text="Adresse" VerticalAlignment="Center" />
+        <TextBox x:Name="Host" Grid.Column="1" ToolTip.Tip="127.0.0.1 pour OBS sur cet ordinateur" />
+        <TextBlock Grid.Row="2" Text="Port" VerticalAlignment="Center" />
+        <NumericUpDown x:Name="Port" Grid.Row="2" Grid.Column="1" Minimum="1" Maximum="65535" Increment="1" FormatString="0" />
+        <TextBlock Grid.Row="4" Text="Mot de passe" VerticalAlignment="Center" />
+        <TextBox x:Name="Password" Grid.Row="4" Grid.Column="1" PasswordChar="•" />
+      </Grid>
+    </Expander>
+
+    <Grid ColumnDefinitions="*,Auto,10,Auto">
+      <CheckBox x:Name="Enabled" Content="Liaison activée" />
+      <Button Grid.Column="1" Content="Fermer" IsCancel="True" Click="OnClose" />
+      <Button Grid.Column="3" Content="Appliquer" IsDefault="True" Click="OnApply" />
+    </Grid>
+  </StackPanel>
+</Window>

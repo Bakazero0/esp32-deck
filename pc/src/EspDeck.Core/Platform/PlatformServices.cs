@@ -1,0 +1,51 @@
+using System.IO.Ports;
+using EspDeck.Core.Actions;
+using EspDeck.Core.Profiles;
+
+namespace EspDeck.Core.Platform;
+
+/// <summary>Choix des implémentations propres au système d'exploitation.</summary>
+public static class PlatformServices
+{
+    public static IInputSimulator CreateInputSimulator()
+    {
+        if (OperatingSystem.IsWindows()) return new WindowsInputSimulator();
+        return new UnsupportedInputSimulator();
+    }
+
+    public static IWindowActivator CreateWindowActivator()
+    {
+        if (OperatingSystem.IsWindows()) return new WindowsWindowActivator();
+        return new UnsupportedWindowActivator();
+    }
+
+    /// <summary>Null si la liste des applications n'est pas disponible sur ce système.</summary>
+    public static IAppCatalog? CreateAppCatalog() => OperatingSystem.IsWindows() ? new WindowsAppCatalog() : null;
+
+    /// <summary>Ports série susceptibles d'être l'appareil (CH340).</summary>
+    public static IReadOnlyList<string> CandidatePorts()
+    {
+        var ports = SerialPort.GetPortNames();
+        if (OperatingSystem.IsMacOS())
+            return ports.Where(p => p.StartsWith("/dev/cu.", StringComparison.Ordinal)
+                                    && (p.Contains("usbserial") || p.Contains("wchusbserial"))).ToList();
+        if (OperatingSystem.IsLinux())
+            return ports.Where(p => p.Contains("ttyUSB") || p.Contains("ttyACM")).ToList();
+        return ports.OrderBy(p => p.Length).ThenBy(p => p, StringComparer.Ordinal).ToList();
+    }
+
+    // Sans prise en charge, l'action se contente de lancer le programme
+    private sealed class UnsupportedWindowActivator : IWindowActivator
+    {
+        public bool TryActivate(string program) => false;
+    }
+
+    private sealed class UnsupportedInputSimulator : IInputSimulator
+    {
+        public void SendHotkey(Hotkey hotkey) =>
+            throw new PlatformNotSupportedException("raccourcis clavier pas encore pris en charge sur ce système");
+
+        public void SendMedia(MediaCommand command) =>
+            throw new PlatformNotSupportedException("touches multimédia pas encore prises en charge sur ce système");
+    }
+}

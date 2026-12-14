@@ -1,0 +1,185 @@
+using EspDeck.Core.Profiles;
+
+namespace EspDeck.App.Tests;
+
+public class EditorTests
+{
+    private static readonly LibraryItem Folder = Library.Groups.SelectMany(g => g.Items).Single(i => i.IsFolder);
+    private static readonly LibraryItem Mute = Library.Groups.SelectMany(g => g.Items).Single(i => i.Label == "Muet");
+
+    private static EditorViewModel NewEditor() => new(DefaultProfile.Create());
+
+    [Fact]
+    public void Edit_MarksDirty_AndUndoingByHandClearsIt()
+    {
+        var editor = NewEditor();
+        editor.SelectedTile = editor.Tiles[0];
+        Assert.False(editor.IsDirty);
+
+        editor.SelectedTile.Label = "Autre";
+        Assert.True(editor.IsDirty);
+
+        editor.SelectedTile.Label = "Jeu";
+        Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
+    public void Revert_RestoresSavedProfile_AndBrightness()
+    {
+        var editor = NewEditor();
+        var sent = new List<int>();
+        editor.BrightnessChanged += sent.Add;
+        editor.Tiles[0].Label = "Autre";
+        editor.Brightness = 30;
+        editor.Is3x3 = true;
+
+        editor.Revert();
+
+        Assert.False(editor.IsDirty);
+        Assert.Equal("Jeu", editor.Tiles[0].Label);
+        Assert.Equal(12, editor.Tiles.Count);
+        Assert.Equal([30, 70], sent);
+    }
+
+    [Fact]
+    public void MoveTile_Swaps()
+    {
+        var editor = NewEditor();
+        editor.MoveTile(0, 3);
+
+        Assert.Equal("Micro", editor.Tiles[0].Label);
+        Assert.Equal("Jeu", editor.Tiles[3].Label);
+        Assert.Same(editor.Tiles[3], editor.SelectedTile);
+    }
+
+    [Fact]
+    public void Grid3x3_HidesLastButtons_ButKeepsThem()
+    {
+        var editor = NewEditor();
+        editor.Is3x3 = true;
+        Assert.Equal(9, editor.Tiles.Count);
+        Assert.Contains("3 masquées", editor.PageInfo);
+
+        editor.Is4x3 = true;
+        Assert.Equal("Apps", editor.Tiles[11].Label);
+        Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
+    public void Folder_CreatesLinkedChildPage_WithReservedBackTile()
+    {
+        var editor = NewEditor();
+        editor.ShowPage("bureau");
+        Assert.True(editor.AddToFreeSlot(Folder));
+        var tile = editor.SelectedTile!;
+        Assert.Equal(4, tile.Pos);
+        Assert.Null(tile.ActionError);
+
+        editor.ShowPage(tile.Def!.Nav);
+        Assert.True(editor.IsChildPage);
+        Assert.True(editor.Tiles[0].IsBack);
+
+        editor.Place(Mute, 0);
+        Assert.False(editor.Tiles[0].HasButton);
+        editor.AddToFreeSlot(Mute);
+        Assert.Equal("Muet", editor.Tiles[1].Label);
+        editor.MoveTile(1, 0);
+        Assert.Equal("Muet", editor.Tiles[1].Label);
+    }
+
+    [Fact]
+    public void FolderPage_TakesButtonName_UnlessRenamed()
+    {
+        var editor = NewEditor();
+        editor.ShowPage("bureau");
+        editor.AddToFreeSlot(Folder);
+        var tile = editor.SelectedTile!;
+
+        tile.Label = "Son";
+        Assert.Equal("Son", tile.NavTarget!.Name);
+
+        editor.ShowPage(tile.Def!.Nav);
+        editor.PageName = "Réglages du son"; // nom choisi : il reste
+        editor.ShowParentPage();
+        editor.Tiles[4].Label = "Audio";
+        Assert.Equal("Réglages du son", editor.Tiles[4].NavTarget!.Name);
+
+        // Une touche qui mène à une page principale ne la renomme pas
+        editor.Tiles[4].NavTarget = editor.NavTargets.Single(p => p.Name == "Stream");
+        editor.Tiles[4].Label = "Stream";
+        editor.Tiles[4].Label = "Retour au stream";
+        Assert.Contains(editor.Pages, p => p.Name == "Stream");
+    }
+
+    [Fact]
+    public void UnnamedFolderPages_AreNamedOnLoad()
+    {
+        var editor = new EditorViewModel(ProfileStore.Deserialize("""
+            {"pages":[{"id":"a","name":"A","buttons":[{"pos":0,"id":"x","label":"Son","nav":"b"}]},{"id":"b","name":"Dossier","parent":"a"}]}
+            """));
+        Assert.Equal("Son", editor.Pages[1].Name);
+        Assert.False(editor.IsDirty);
+    }
+
+    [Fact]
+    public void FullPage_RefusesNewButton()
+    {
+        Assert.False(NewEditor().AddToFreeSlot(Mute));
+    }
+
+    [Fact]
+    public void RemovePage_PromotesChildren_AndMovesStartPage()
+    {
+        var editor = NewEditor();
+        editor.RemovePageCommand.Execute(null); // "stream", page de départ et parent de "apps"
+
+        var profile = editor.Snapshot();
+        Assert.Equal(["apps", "bureau"], profile.Pages.Select(p => p.Id));
+        Assert.Null(profile.Pages[0].Parent);
+        Assert.Equal("apps", profile.StartPage);
+
+        editor.RemovePageCommand.Execute(null);
+        Assert.False(editor.RemovePageCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void RemovingFolderButton_FlagsPageAsUnreachable()
+    {
+        var editor = NewEditor();
+        Assert.DoesNotContain(editor.Pages, p => p.IsUnreachable);
+
+        editor.SelectedTile = editor.Tiles[11];
+        editor.RemoveButtonCommand.Execute(null);
+
+        Assert.Equal("Apps", Assert.Single(editor.Pages, p => p.IsUnreachable).Name);
+    }
+
+    [Fact]
+    public void Kind_SwitchesActionAndReportsWhatIsMissing()
+    {
+        var editor = NewEditor();
+        var tile = editor.Tiles[0];
+
+        tile.SelectedKind = TileViewModel.Kinds.Single(k => k.Kind == ActionKind.Url);
+        Assert.NotNull(tile.ActionError);
+        Assert.False(tile.CanTest);
+        tile.Url = "https://exemple.fr";
+        Assert.True(tile.CanTest);
+
+        tile.SelectedKind = TileViewModel.Kinds.Single(k => k.Kind == ActionKind.Hotkey);
+        tile.Keys = "Ctrl+Blop";
+        Assert.Contains("Blop", tile.ActionError);
+        tile.Keys = "Ctrl+B";
+        Assert.Null(tile.ActionError);
+        Assert.Equal(new HotkeyAction("Ctrl+B"), editor.Snapshot().Pages[0].Buttons.First(b => b.Pos == 0).Action);
+    }
+
+    [Fact]
+    public void Editor_DoesNotTouchOriginalProfile()
+    {
+        var profile = DefaultProfile.Create();
+        var editor = new EditorViewModel(profile);
+        editor.Tiles[0].Label = "Autre";
+        Assert.Equal("Jeu", profile.Pages[0].Buttons[0].Label);
+    }
+}

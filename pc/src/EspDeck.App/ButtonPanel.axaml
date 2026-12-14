@@ -1,0 +1,134 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:EspDeck.App"
+             x:Class="EspDeck.App.ButtonPanel"
+             x:DataType="app:MainViewModel">
+  <Panel>
+    <!-- Rien de sélectionné, ou emplacement vide -->
+    <TextBlock Classes="muted" Margin="24" TextAlignment="Center" VerticalAlignment="Center"
+               IsVisible="{Binding !#Fields.IsVisible}"
+               Text="Sélectionnez une touche pour la modifier, ou choisissez une action dans la liste de gauche pour en créer une." />
+
+    <ScrollViewer x:Name="Fields" IsVisible="{Binding Editor.SelectedTile.HasButton, FallbackValue=False, TargetNullValue=False}">
+      <StackPanel Margin="18" Spacing="18" DataContext="{Binding Editor.SelectedTile}" x:DataType="app:TileViewModel">
+
+        <Grid ColumnDefinitions="Auto,*">
+          <Border Width="84" Height="84" CornerRadius="12" BorderThickness="2" BorderBrush="{StaticResource TileLine}" Background="{StaticResource TileBg}">
+            <Image Source="{Binding Image}" Width="60" Height="60" />
+          </Border>
+          <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="4">
+            <TextBlock Text="{Binding Label}" FontSize="16" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding SelectedKind.Text, FallbackValue=''}" Classes="muted" />
+          </StackPanel>
+        </Grid>
+
+        <StackPanel Spacing="6">
+          <TextBlock Text="LIBELLÉ" Classes="section" />
+          <TextBox x:Name="LabelBox" Text="{Binding Label}" MaxLength="30" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="ICÔNE" Classes="section" />
+          <Grid ColumnDefinitions="*,8,*">
+            <Button x:Name="IconButton" Content="Bibliothèque" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                  <StackPanel Width="290" Spacing="8">
+                    <ItemsControl ItemsSource="{x:Static app:TileViewModel.BuiltinIconOptions}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="app:IconOption">
+                          <Button Classes="flat" Padding="3" Margin="1" ToolTip.Tip="{Binding Name}" Click="OnPickIcon">
+                            <Image Source="{Binding Image}" Width="38" Height="38" />
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="flat" Content="Aucune icône" Click="OnClearIcon" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Button Grid.Column="2" Content="Importer…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OnImportIcon" />
+          </Grid>
+          <ItemsControl ItemsSource="{x:Static app:TileViewModel.Swatches}" IsVisible="{Binding HasBuiltinIcon}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Button Classes="flat" Padding="3" CornerRadius="14" Click="OnPickColor">
+                  <Ellipse Width="20" Height="20" Fill="{Binding Converter={x:Static app:ButtonPanel.ToBrush}}" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="error" Text="Image introuvable ou illisible." IsVisible="{Binding IconMissing}" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+          <TextBlock Text="ACTION" Classes="section" />
+          <ComboBox x:Name="KindBox" ItemsSource="{x:Static app:TileViewModel.Kinds}" SelectedItem="{Binding SelectedKind}"
+                    DisplayMemberBinding="{Binding Text, DataType=app:KindOption}" HorizontalAlignment="Stretch" />
+
+          <StackPanel Spacing="8" IsVisible="{Binding IsHotkey}">
+            <Grid ColumnDefinitions="*,8,Auto">
+              <TextBox x:Name="KeysBox" Text="{Binding Keys}" PlaceholderText="Ctrl+Shift+M" />
+              <ToggleButton x:Name="CaptureButton" Grid.Column="2" Content="Capturer" CornerRadius="7" />
+            </Grid>
+            <TextBlock Classes="muted" IsVisible="{Binding !#CaptureButton.IsChecked}"
+                       Text="« Capturer », puis faites le raccourci au clavier. Ceux que Windows intercepte (Win+D…) se saisissent à la main." />
+            <TextBlock x:Name="CaptureHint" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap"
+                       IsVisible="{Binding #CaptureButton.IsChecked}" Text="Appuyez sur le raccourci…" />
+          </StackPanel>
+
+          <ComboBox x:Name="MediaBox" ItemsSource="{x:Static app:TileViewModel.MediaCommands}" SelectedItem="{Binding Media}" IsVisible="{Binding IsMedia}"
+                    DisplayMemberBinding="{Binding Text, DataType=app:MediaOption}" HorizontalAlignment="Stretch" />
+
+          <StackPanel Spacing="8" IsVisible="{Binding IsLaunch}">
+            <TextBox Text="{Binding ProgramPath}" PlaceholderText="Programme, fichier ou dossier" ToolTip.Tip="{Binding ProgramPath}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="AppsButton" Content="Applications…" Click="OnPickApp" ToolTip.Tip="Applications installées, y compris celles du Microsoft Store" />
+              <Button Content="Parcourir…" Click="OnBrowseProgram" ToolTip.Tip="Choisir un fichier sur le disque" />
+            </StackPanel>
+            <TextBox Text="{Binding ProgramArguments}" PlaceholderText="Arguments (facultatif)" />
+            <CheckBox IsChecked="{Binding FocusIfRunning}">
+              <TextBlock Text="S'il est déjà ouvert, afficher sa fenêtre" TextWrapping="Wrap" />
+            </CheckBox>
+          </StackPanel>
+
+          <TextBox Text="{Binding Url}" PlaceholderText="https://…" IsVisible="{Binding IsUrl}" />
+
+          <StackPanel Spacing="8" IsVisible="{Binding IsObs}">
+            <ComboBox x:Name="ObsCommandBox" ItemsSource="{x:Static app:TileViewModel.ObsCommands}" SelectedItem="{Binding ObsCommandChoice}"
+                      DisplayMemberBinding="{Binding Text, DataType=app:ObsOption}" HorizontalAlignment="Stretch" />
+            <ComboBox x:Name="ObsTargetBox" ItemsSource="{Binding ObsTargets}" SelectedItem="{Binding ObsTarget}" IsVisible="{Binding NeedsObsTarget}"
+                      PlaceholderText="{Binding ObsTargetPrompt}" HorizontalAlignment="Stretch" />
+            <TextBlock Classes="muted" IsVisible="{Binding ObsOffline}"
+                       Text="OBS n'est pas connecté : ouvrez-le pour voir ses scènes et ses sources à jour (« Régler… » à gauche)." />
+          </StackPanel>
+
+          <StackPanel Spacing="8" IsVisible="{Binding IsFolder}">
+            <ComboBox x:Name="NavBox" ItemsSource="{Binding NavTargets}" SelectedItem="{Binding NavTarget}" PlaceholderText="Page à ouvrir"
+                      DisplayMemberBinding="{Binding Name, DataType=app:PageItem}" HorizontalAlignment="Stretch" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Ouvrir" Click="OnOpenNavTarget" IsEnabled="{Binding HasNavTarget}" />
+              <Button Content="Nouvelle sous-page" Command="{Binding Editor.AddChildPageCommand}" />
+            </StackPanel>
+          </StackPanel>
+
+          <TextBlock Classes="error" Text="{Binding ActionError}" IsVisible="{Binding HasActionError}" />
+        </StackPanel>
+
+        <StackPanel Spacing="8">
+          <Button Content="Tester la touche" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  IsVisible="{Binding !IsFolder}" IsEnabled="{Binding CanTest}" Click="OnTest" />
+          <Button Classes="danger" Content="Supprimer la touche" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Command="{Binding Editor.RemoveButtonCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Panel>
+</UserControl>

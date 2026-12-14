@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EspDeck.App/EspDeck.App.csproj" />
+    <Project Path="src/EspDeck.Core/EspDeck.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EspDeck.App.Tests/EspDeck.App.Tests.csproj" />
+    <Project Path="tests/EspDeck.Core.Tests/EspDeck.Core.Tests.csproj" />
+  </Folder>
+</Solution>

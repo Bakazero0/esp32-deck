@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.AppPicker"
+        x:DataType="app:AppPicker"
+        Title="Choisir une application"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Width="460" Height="580" MinWidth="340" MinHeight="320">
+  <DockPanel Margin="16">
+    <TextBox x:Name="Search" DockPanel.Dock="Top" PlaceholderText="Rechercher…" Margin="0,0,0,12" />
+    <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto,10,Auto" Margin="0,12,0,0">
+      <TextBlock x:Name="Info" Classes="muted" VerticalAlignment="Center" Text="Lecture des applications…" />
+      <Button Grid.Column="1" Content="Annuler" IsCancel="True" Click="OnCancel" />
+      <Button x:Name="Choose" Grid.Column="3" Classes="primary" Content="Choisir" IsDefault="True" IsEnabled="False" Click="OnChoose" />
+    </Grid>
+    <ListBox x:Name="List" Background="#0b0d10" CornerRadius="8" SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTapped">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="app:AppItem">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Image Source="{Binding Image}" Width="28" Height="28" />
+            <TextBlock Text="{Binding App.Name}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>
