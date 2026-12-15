@@ -41,9 +41,19 @@ struct ButtonCfg {
   String id, label, icon, nav;
 };
 
+struct StatCfg {
+  String id, name;
+};
+
 struct PageCfg {
   String id, name, parent;
   std::vector<ButtonCfg> buttons;
+  std::vector<StatCfg> stats;  // page de statistiques si non vide
+};
+
+// Valeur d'une statistique envoyee par le PC (SET_STATS)
+struct StatValue {
+  String value, style;
 };
 
 // Surcharge d'apparence envoyee par le PC (SET_STATE)
@@ -56,6 +66,7 @@ static std::vector<PageCfg> pages;
 static String startPage;
 static String cfgSha;
 static std::map<String, ButtonState> states;
+static std::map<String, StatValue> statValues;
 static std::map<String, lv_img_dsc_t *> icons;
 static int current = -1;
 static bool connected = false;
@@ -73,6 +84,13 @@ struct Tile {
 static lv_obj_t *statusDot, *titleLabel, *statusLabel;
 static lv_obj_t *grid, *dots, *emptyMsg;
 static std::vector<Tile> tiles;
+
+struct StatCard {
+  lv_obj_t *obj;
+  lv_obj_t *value;
+  const StatCfg *cfg;
+};
+static std::vector<StatCard> cards;
 static lv_coord_t colDsc[5], rowDsc[4];
 
 static void render();
@@ -156,6 +174,12 @@ static void loadConfig() {
       btn.icon = b["icon"] | "";
       btn.nav = b["nav"] | "";
       if (btn.pos >= 0 && btn.pos < cols * rows) page.buttons.push_back(btn);
+    }
+    for (JsonObject st : p["stats"].as<JsonArray>()) {
+      StatCfg stat;
+      stat.id = st["id"] | "";
+      stat.name = st["name"] | "";
+      if (!stat.id.isEmpty() && page.stats.size() < 6) page.stats.push_back(stat);
     }
     pages.push_back(page);
   }
@@ -366,10 +390,74 @@ static void addTile(int pos, const ButtonCfg *cfg) {
   applyLook(tiles[index]);
 }
 
+// --- Page de statistiques : 2 colonnes x 3 rangees ---
+static void applyStat(StatCard &c) {
+  uint32_t bg = C_TILE, border = C_TILE_BORDER, text = C_TEXT;
+  const char *value = "—";
+  auto it = statValues.find(c.cfg->id);
+  if (it != statValues.end()) {
+    const StatValue &v = it->second;
+    if (v.style == "accent") bg = C_ACCENT_BG, border = C_ACCENT;
+    else if (v.style == "alert") bg = C_ALERT_BG, border = C_ALERT, text = C_ALERT_TEXT;
+    else if (v.style == "muted") text = C_MUTED;
+    if (!v.value.isEmpty()) value = v.value.c_str();
+  }
+  lv_obj_set_style_bg_color(c.obj, lv_color_hex(bg), 0);
+  lv_obj_set_style_border_color(c.obj, lv_color_hex(border), 0);
+  lv_obj_set_style_text_color(c.value, lv_color_hex(text), 0);
+  // Ne relance pas le defilement d'un nom long si rien ne change
+  if (strcmp(lv_label_get_text(c.value), value) != 0) lv_label_set_text(c.value, value);
+}
+
+static void addCard(int index, const StatCfg *cfg) {
+  lv_obj_t *obj = lv_obj_create(grid);
+  lv_obj_set_grid_cell(obj, LV_GRID_ALIGN_STRETCH, index % 2, 1, LV_GRID_ALIGN_STRETCH, index / 2, 1);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_clear_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_radius(obj, 14, 0);
+  lv_obj_set_style_border_width(obj, 2, 0);
+  lv_obj_set_style_pad_hor(obj, 14, 0);
+  lv_obj_set_style_pad_ver(obj, 12, 0);
+
+  lv_obj_t *name = lv_label_create(obj);
+  lv_obj_set_width(name, LV_PCT(100));
+  lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+  lv_obj_set_style_text_font(name, &deck_font_14, 0);
+  lv_obj_set_style_text_color(name, lv_color_hex(C_MUTED), 0);
+  lv_label_set_text(name, cfg->name.c_str());
+  lv_obj_align(name, LV_ALIGN_TOP_LEFT, 0, 0);
+
+  lv_obj_t *value = lv_label_create(obj);
+  lv_obj_set_width(value, LV_PCT(100));
+  lv_label_set_long_mode(value, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_obj_set_style_text_font(value, &deck_font_30, 0);
+  lv_label_set_text(value, "");
+  lv_obj_align(value, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+
+  cards.push_back({obj, value, cfg});
+  applyStat(cards.back());
+}
+
+static void renderStats(const PageCfg &page) {
+  static lv_coord_t statCols[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  static lv_coord_t statRows[] = {LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  lv_obj_set_grid_dsc_array(grid, statCols, statRows);
+  lv_obj_set_style_pad_column(grid, 12, 0);
+  lv_obj_set_style_pad_row(grid, 12, 0);
+  for (size_t i = 0; i < page.stats.size(); i++) addCard(i, &page.stats[i]);
+}
+
 static void renderHeader() {
   lv_obj_set_style_bg_color(statusDot, lv_color_hex(connected ? C_CONNECTED : C_DOT_OFF), 0);
   lv_label_set_text(statusLabel, connected ? "PC connecté" : "PC déconnecté");
-  lv_label_set_text(titleLabel, current >= 0 ? pages[current].name.c_str() : "ESP32 Deck");
+  if (current < 0) {
+    lv_label_set_text(titleLabel, "ESP32 Deck");
+  } else if (!pages[current].stats.empty() && !pages[current].parent.isEmpty()) {
+    // Page de statistiques ouverte depuis un dossier : pas de touche retour, le titre en sert
+    lv_label_set_text_fmt(titleLabel, LV_SYMBOL_LEFT " %s", pages[current].name.c_str());
+  } else {
+    lv_label_set_text(titleLabel, pages[current].name.c_str());
+  }
 }
 
 static void renderDots() {
@@ -391,6 +479,8 @@ static void render() {
   lv_obj_clean(grid);
   tiles.clear();
   tiles.reserve(cols * rows);  // les index des evenements restent valides
+  cards.clear();
+  cards.reserve(6);
 
   for (int i = 0; i < cols; i++) colDsc[i] = LV_GRID_FR(1);
   colDsc[cols] = LV_GRID_TEMPLATE_LAST;
@@ -405,6 +495,12 @@ static void render() {
   } else {
     lv_obj_add_flag(emptyMsg, LV_OBJ_FLAG_HIDDEN);
     const PageCfg &page = pages[current];
+    if (!page.stats.empty()) {
+      renderStats(page);
+      renderHeader();
+      renderDots();
+      return;
+    }
     bool hasBack = !page.parent.isEmpty();
     if (hasBack) addTile(0, nullptr);
     for (const ButtonCfg &b : page.buttons) {
@@ -439,6 +535,14 @@ void begin() {
   lv_obj_set_style_text_font(titleLabel, &deck_font_16, 0);
   lv_obj_set_style_text_color(titleLabel, lv_color_hex(C_TEXT), 0);
   lv_obj_align(titleLabel, LV_ALIGN_LEFT_MID, 16, 0);
+  lv_obj_add_flag(titleLabel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(titleLabel, 12);
+  lv_obj_add_event_cb(
+      titleLabel,
+      [](lv_event_t *) {
+        if (current >= 0 && !pages[current].stats.empty()) requestPage(findPage(pages[current].parent));
+      },
+      LV_EVENT_CLICKED, nullptr);
 
   statusLabel = lv_label_create(header);
   lv_obj_set_style_text_font(statusLabel, &deck_font_14, 0);
@@ -481,8 +585,10 @@ void begin() {
 void reload() {
   lv_obj_clean(grid);
   tiles.clear();
+  cards.clear();
   freeIcons();
   states.clear();
+  statValues.clear();
   loadConfig();
   int start = findPage(startPage);
   current = start >= 0 ? start : (pages.empty() ? -1 : 0);
@@ -550,6 +656,20 @@ bool setState(const uint8_t *json, size_t len) {
   return true;
 }
 
+bool setStats(const uint8_t *json, size_t len) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json, len)) return false;
+  for (JsonObject item : doc["items"].as<JsonArray>()) {
+    String id = item["id"] | "";
+    if (id.isEmpty()) continue;
+    StatValue &v = statValues[id];
+    v.value = item["value"] | "";
+    v.style = item["style"] | "";
+  }
+  for (StatCard &c : cards) applyStat(c);
+  return true;
+}
+
 bool showPage(const char *id) {
   int index = findPage(id);
   if (index < 0) return false;
@@ -564,7 +684,9 @@ void setConnected(bool value) {
   } else {
     if (current < 0) showHelp();
     states.clear();  // les retours d'etat n'ont plus de sens sans le PC
+    statValues.clear();
     for (Tile &t : tiles) applyLook(t);
+    for (StatCard &c : cards) applyStat(c);
   }
   renderHeader();
 }

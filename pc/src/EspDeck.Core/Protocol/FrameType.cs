@@ -15,6 +15,7 @@ public enum FrameType : byte
     SetState = 0x20,
     SetBrightness = 0x21,
     ShowPage = 0x22,
+    SetStats = 0x23,
     OtaBegin = 0x30,
     OtaChunk = 0x31,
     OtaEnd = 0x32,

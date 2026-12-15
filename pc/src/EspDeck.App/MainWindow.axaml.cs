@@ -161,6 +161,10 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm) new InstallWindow { DataContext = vm.Installer }.ShowDialog(this);
     }
 
+    private void OnTwitchSettings(object? sender, RoutedEventArgs e) => new TwitchWindow { DataContext = ViewModel }.ShowDialog(this);
+
+    private void OnAddStatsPage(object? sender, RoutedEventArgs e) => Editor?.AddStatsPageCommand.Execute(null);
+
     private void OnAddPage(object? sender, RoutedEventArgs e)
     {
         Editor?.AddPageCommand.Execute(null);

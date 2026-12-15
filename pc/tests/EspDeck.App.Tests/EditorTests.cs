@@ -1,4 +1,5 @@
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Protocol;
 
 namespace EspDeck.App.Tests;
 
@@ -181,5 +182,26 @@ public class EditorTests
         var editor = new EditorViewModel(profile);
         editor.Tiles[0].Label = "Autre";
         Assert.Equal("Jeu", profile.Pages[0].Buttons[0].Label);
+    }
+
+    [Fact]
+    public void AddStatsPage_ShowsSixCards_AndNoButtons()
+    {
+        var editor = NewEditor();
+        editor.AddStatsPageCommand.Execute(null);
+
+        Assert.True(editor.IsStatsPage);
+        Assert.True(editor.IsDirty);
+        Assert.Empty(editor.Tiles);
+        Assert.Equal(6, editor.StatCards.Count);
+        Assert.Equal("Statistiques", editor.PageName);
+        Assert.False(editor.SelectedPage!.IsChild); // page principale : on y arrive en glissant le doigt
+        Assert.False(editor.AddToFreeSlot(Mute));
+
+        editor.ShowStats(new Dictionary<string, StatItem> { ["viewers"] = new("viewers", "42", "normal") });
+        Assert.Equal("42", editor.StatCards.Single(c => c.Id == "viewers").Value);
+        Assert.Equal("—", editor.StatCards.Single(c => c.Id == "sub").Value);
+
+        Assert.True(editor.Snapshot().Pages.Single(p => p.IsStats).Stats!.Count == 6);
     }
 }

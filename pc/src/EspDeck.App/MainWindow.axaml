@@ -196,10 +196,28 @@
                 <Button Grid.Column="1" Classes="flat" Content="Régler…" FontSize="12" Click="OnObsSettings" />
               </Grid>
 
+              <Grid ColumnDefinitions="*,Auto" Margin="12,-4,0,-8">
+                <StackPanel VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="8" Height="8" Fill="{Binding TwitchBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="Twitch" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding TwitchText}" Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="TwitchButton" Grid.Column="1" Classes="flat" Content="Régler…" FontSize="12" Click="OnTwitchSettings" />
+              </Grid>
+
               <StackPanel Spacing="6">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Text="PAGES" Classes="section" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="flat" Content="+ Ajouter" FontSize="12" Click="OnAddPage" />
+                  <Button x:Name="AddPageButton" Grid.Column="1" Classes="flat" Content="+ Ajouter" FontSize="12">
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem Header="Page de touches" Click="OnAddPage" />
+                        <MenuItem Header="Page de statistiques" Click="OnAddStatsPage" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
                 </Grid>
                 <ListBox Classes="pages" ItemsSource="{Binding Editor.Pages}" SelectedItem="{Binding Editor.SelectedPage}" Background="Transparent">
                   <ListBox.ItemTemplate>
@@ -256,7 +274,7 @@
               <TextBlock Text="{Binding Editor.PageInfo}" Classes="muted" />
             </StackPanel>
             <Border Grid.Column="1" Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1"
-                    CornerRadius="8" Padding="3" VerticalAlignment="Center">
+                    CornerRadius="8" Padding="3" VerticalAlignment="Center" IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}">
               <StackPanel Orientation="Horizontal">
                 <RadioButton Classes="segment" GroupName="grid" Content="Grille 3×3" IsChecked="{Binding Editor.Is3x3, FallbackValue=False}" />
                 <RadioButton Classes="segment" GroupName="grid" Content="Grille 4×3" IsChecked="{Binding Editor.Is4x3, FallbackValue=False}" />
@@ -287,7 +305,28 @@
                              VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   <TextBlock Grid.Column="2" Text="PC connecté" FontSize="14" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" />
                 </Grid>
-                <ItemsControl x:Name="TileGrid" Grid.Row="3" ItemsSource="{Binding Editor.Tiles}" Margin="16,0">
+                <!-- Page de statistiques : 2 colonnes × 3 rangées, espacées de 12 -->
+                <ItemsControl x:Name="StatGrid" Grid.Row="3" ItemsSource="{Binding Editor.StatCards}" Margin="16,0"
+                              IsVisible="{Binding Editor.IsStatsPage, FallbackValue=False}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <UniformGrid Rows="3" Columns="2" RowSpacing="12" ColumnSpacing="12" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="app:StatCard">
+                      <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="14" Padding="14,12">
+                        <Grid RowDefinitions="Auto,*">
+                          <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Row="1" Text="{Binding Value}" FontSize="30" FontWeight="Medium" Foreground="{Binding Foreground}"
+                                     VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl x:Name="TileGrid" Grid.Row="3" ItemsSource="{Binding Editor.Tiles}" Margin="16,0"
+                              IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                       <UniformGrid Rows="3" Columns="{Binding Editor.Columns, FallbackValue=4}"
@@ -334,7 +373,9 @@
             </Border>
           </Viewbox>
 
-          <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center"
+          <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center" IsVisible="{Binding Editor.IsStatsPage, FallbackValue=False}"
+                     Text="Sur l'appareil, glissez le doigt vers la gauche ou la droite pour passer d'une page principale à l'autre." />
+          <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center" IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}"
                      Text="Glissez une action sur une touche, ou une touche sur une autre pour les échanger. Double-cliquez sur un dossier pour l'ouvrir." />
         </Grid>
 

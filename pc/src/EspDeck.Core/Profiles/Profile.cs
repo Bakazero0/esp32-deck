@@ -27,6 +27,11 @@ public sealed class PageDef
     public string Name { get; set; } = "";
     public string? Parent { get; set; }
     public List<ButtonDef> Buttons { get; set; } = [];
+
+    /// <summary>Statistiques affichées, dans l'ordre (voir <c>StatsBoard</c>). Une page qui en a n'a pas de touches.</summary>
+    public List<string>? Stats { get; set; }
+
+    [JsonIgnore] public bool IsStats => Stats is not null;
 }
 
 public sealed class ButtonDef

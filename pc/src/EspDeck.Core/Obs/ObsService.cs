@@ -41,6 +41,12 @@ public sealed record ObsState
     public ObsOutput Stream { get; init; } = ObsOutput.Off;
     public bool VirtualCam { get; init; }
 
+    /// <summary>Processeur utilisé par OBS, en %.</summary>
+    public double? Cpu { get; init; }
+
+    /// <summary>Débit du direct en kbit/s, null hors direct ou avant la première mesure.</summary>
+    public int? Kbps { get; init; }
+
     public bool IsConnected => Status == ObsStatus.Connected;
 }
 
@@ -57,9 +63,11 @@ public sealed class ObsService : IObsController, IAsyncDisposable
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan StatsInterval = TimeSpan.FromSeconds(2);
 
     private readonly CancellationTokenSource _cts = new();
     private readonly object _lock = new();
+    private readonly object _stateLock = new();
     private CancellationTokenSource _session = new(); // annulée quand les réglages changent
     private ObsSettings _settings = new();
     private volatile ObsState _state = new();
@@ -148,6 +156,8 @@ public sealed class ObsService : IObsController, IAsyncDisposable
 
             await RefreshAsync(client, ct);
             _client = client;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var stats = PollStatsAsync(client, stop.Token);
             try
             {
                 Log?.Invoke($"OBS : connecté ({_state.Scenes.Count} scènes)");
@@ -156,6 +166,8 @@ public sealed class ObsService : IObsController, IAsyncDisposable
             finally
             {
                 _client = null;
+                await stop.CancelAsync();
+                await stats;
             }
             await listening;
         }
@@ -166,28 +178,71 @@ public sealed class ObsService : IObsController, IAsyncDisposable
         switch (type)
         {
             case "CurrentProgramSceneChanged":
-                Update(_state with { CurrentScene = data.GetProperty("sceneName").GetString() });
+                var scene = data.GetProperty("sceneName").GetString();
+                Change(s => s with { CurrentScene = scene });
                 break;
             case "InputMuteStateChanged":
-                var muted = _state.Muted.ToHashSet();
                 var input = data.GetProperty("inputName").GetString()!;
-                if (data.GetProperty("inputMuted").GetBoolean()) muted.Add(input);
-                else muted.Remove(input);
-                Update(_state with { Muted = muted });
+                bool isMuted = data.GetProperty("inputMuted").GetBoolean();
+                Change(s =>
+                {
+                    var muted = s.Muted.ToHashSet();
+                    if (isMuted) muted.Add(input);
+                    else muted.Remove(input);
+                    return s with { Muted = muted };
+                });
                 break;
             case "RecordStateChanged":
-                Update(_state with { Record = _state.Record.After(OutputState(data), DateTime.UtcNow) });
+                var record = OutputState(data);
+                Change(s => s with { Record = s.Record.After(record, DateTime.UtcNow) });
                 break;
             case "StreamStateChanged":
-                Update(_state with { Stream = _state.Stream.After(OutputState(data), DateTime.UtcNow) });
+                var stream = OutputState(data);
+                Change(s => s with { Stream = s.Stream.After(stream, DateTime.UtcNow), Kbps = null });
                 break;
             case "VirtualcamStateChanged":
-                Update(_state with { VirtualCam = data.GetProperty("outputActive").GetBoolean() });
+                bool virtualCam = data.GetProperty("outputActive").GetBoolean();
+                Change(s => s with { VirtualCam = virtualCam });
                 break;
             case "SceneListChanged" or "SceneNameChanged" or "SceneCreated" or "SceneRemoved" or "InputCreated"
                 or "InputRemoved" or "InputNameChanged" or "CurrentSceneCollectionChanged":
                 await RefreshAsync(client, ct);
                 break;
+        }
+    }
+
+    /// <summary>Processeur et débit, que le dock « Statistiques » d'OBS affiche aussi. OBS ne les annonce pas : on les demande.</summary>
+    private async Task PollStatsAsync(ObsClient client, CancellationToken ct)
+    {
+        (double Bytes, DateTime At)? last = null;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                var stats = await client.RequestAsync("GetStats", ct: ct);
+                double cpu = stats.GetProperty("cpuUsage").GetDouble();
+                int? kbps = null;
+                if (_state.Stream.Active)
+                {
+                    var stream = await client.RequestAsync("GetStreamStatus", ct: ct);
+                    double bytes = stream.GetProperty("outputBytes").GetDouble();
+                    var now = DateTime.UtcNow;
+                    if (last is { } l && bytes >= l.Bytes && now > l.At)
+                        kbps = (int)Math.Round((bytes - l.Bytes) * 8 / 1000 / (now - l.At).TotalSeconds);
+                    last = (bytes, now);
+                }
+                else
+                {
+                    last = null;
+                }
+                Change(s => s with { Cpu = cpu, Kbps = kbps ?? (s.Stream.Active ? s.Kbps : null) });
+                await Task.Delay(StatsInterval, ct);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObsException or WebSocketException or TimeoutException
+                                      or IOException or JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            // fin de session : la boucle principale s'en occupe
         }
     }
 
@@ -200,7 +255,8 @@ public sealed class ObsService : IObsController, IAsyncDisposable
         {
             try
             {
-                Update(await ReadStateAsync(client, ct));
+                var fresh = await ReadStateAsync(client, ct);
+                Change(s => fresh with { Cpu = s.Cpu, Kbps = s.Kbps });
                 return;
             }
             catch (ObsException e) when (e.Code == ObsException.NotReady && attempt < 20)
@@ -299,9 +355,17 @@ public sealed class ObsService : IObsController, IAsyncDisposable
     private void Disconnected(ObsStatus status) =>
         Update(new ObsState { Status = status, Scenes = _state.Scenes, AudioInputs = _state.AudioInputs });
 
-    private void Update(ObsState state)
+    private void Update(ObsState state) => Change(_ => state);
+
+    // Les statistiques arrivent en parallèle des événements : chaque changement part du dernier état
+    private void Change(Func<ObsState, ObsState> change)
     {
-        _state = state;
+        ObsState state;
+        lock (_stateLock)
+        {
+            state = change(_state);
+            _state = state;
+        }
         StateChanged?.Invoke(state);
     }
 

@@ -16,7 +16,9 @@ public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? 
 /// Trouve l'appareil, garde la connexion (PING toutes les 2 s), lui envoie le profil
 /// et exécute les actions des touches. Se reconnecte tout seul si la carte est débranchée.
 /// </summary>
-public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null) : IAsyncDisposable
+/// <param name="stats">Valeurs de la page de statistiques, recalculées à chaque tour de boucle.</param>
+public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null,
+    Func<IReadOnlyDictionary<string, StatItem>>? stats = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
@@ -38,6 +40,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     private FirmwareJob? _rebooting; // firmware envoyé, on attend que l'appareil revienne
     private int _brightness = -1; // réglage en attente d'envoi, -1 = aucun
     private Dictionary<string, ButtonLook> _sentLooks = []; // retours d'état affichés par l'appareil
+    private Dictionary<string, StatItem> _sentStats = []; // statistiques affichées par l'appareil
     private IReadOnlyDictionary<string, string> _mutedIcons = new Dictionary<string, string>();
     private DeckStatus _status = new(DeckState.Searching);
 
@@ -182,6 +185,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             if (brightness >= 0 && info is not null) await client.SetBrightnessAsync(brightness, ct);
 
             if (info is not null) await SendLooksAsync(client, ct);
+            if (info is { HasStats: true }) await SendStatsAsync(client, ct);
 
             if (DateTime.UtcNow >= nextPing)
             {
@@ -276,6 +280,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             await client.UploadAsync(DeviceBundle.ConfigPath, bundle.Config, ct: ct);
             await client.ReloadAsync(ct); // efface aussi les retours d'état
             _sentLooks = [];
+            _sentStats = [];
         }
         else if (firstTime)
         {
@@ -283,6 +288,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             foreach (var button in profile.Pages.SelectMany(p => p.Buttons))
                 await client.SetStateAsync(new ButtonState(button.Id, Clear: true), ct);
             _sentLooks = [];
+            _sentStats = [];
         }
 
         // Icônes qui ne servent plus : on libère la place
@@ -313,6 +319,16 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             await client.SetStateAsync(new ButtonState(id, look.Style, look.Label ?? "", icon), ct);
             _sentLooks[id] = look;
         }
+    }
+
+    /// <summary>Envoie, en une fois, les statistiques qui ont changé. Seulement si le profil a une page pour elles.</summary>
+    private async Task SendStatsAsync(DeckClient client, CancellationToken ct)
+    {
+        if (stats is null || !currentProfile().Pages.Any(p => p.IsStats)) return;
+        var changed = stats().Values.Where(item => _sentStats.GetValueOrDefault(item.Id) != item).ToList();
+        if (changed.Count == 0) return;
+        await client.SetStatsAsync(changed, ct);
+        foreach (var item in changed) _sentStats[item.Id] = item;
     }
 
     private void OnDeviceEvent(Frame frame)

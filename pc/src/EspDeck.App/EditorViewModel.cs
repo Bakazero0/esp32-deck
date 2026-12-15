@@ -3,6 +3,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Protocol;
+using EspDeck.Core.Sync;
 
 namespace EspDeck.App;
 
@@ -18,6 +20,27 @@ public sealed partial class PageItem(PageDef page, int depth) : ObservableObject
     [ObservableProperty] private bool _isUnreachable;
 
     public void RefreshName() => OnPropertyChanged(nameof(Name));
+}
+
+/// <summary>Case de l'aperçu d'une page de statistiques.</summary>
+public sealed partial class StatCard(string id, string name) : ObservableObject
+{
+    public string Id => id;
+    public string Name => name;
+
+    [ObservableProperty] private string _value = "—";
+    [ObservableProperty] private string _style = "muted";
+
+    public string Foreground => Style switch { "alert" => "#fecaca", "muted" => "#8a919c", _ => "#e6e8eb" };
+    public string Background => Style switch { "alert" => "#3a1416", "accent" => "#13243f", _ => "#1c2027" };
+    public string Border => Style switch { "alert" => "#ef4444", "accent" => "#3b82f6", _ => "#2a2f38" };
+
+    partial void OnStyleChanged(string value)
+    {
+        OnPropertyChanged(nameof(Foreground));
+        OnPropertyChanged(nameof(Background));
+        OnPropertyChanged(nameof(Border));
+    }
 }
 
 /// <summary>Point de pagination en bas de l'écran : un par page principale.</summary>
@@ -42,6 +65,16 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public ObservableCollection<PageItem> Pages { get; } = [];
     public ObservableCollection<TileViewModel> Tiles { get; } = [];
+    public ObservableCollection<StatCard> StatCards { get; } = [];
+    private IReadOnlyDictionary<string, StatItem> _stats = new Dictionary<string, StatItem>();
+
+    /// <summary>Dernières valeurs des statistiques, pour l'aperçu.</summary>
+    public void ShowStats(IReadOnlyDictionary<string, StatItem> stats)
+    {
+        _stats = stats;
+        foreach (var card in StatCards)
+            if (stats.TryGetValue(card.Id, out var item)) (card.Value, card.Style) = (item.Value, item.Style);
+    }
     public IReadOnlyList<PageItem> NavTargets { get; private set; } = [];
     public IReadOnlyList<LibraryGroup> LibraryGroups => Library.Groups;
 
@@ -170,6 +203,8 @@ public sealed partial class EditorViewModel : ObservableObject
     }
 
     public bool IsChildPage => _page.Parent is not null;
+    public bool IsStatsPage => _page.IsStats;
+    public bool IsButtonPage => !_page.IsStats;
     public bool IsStartPage => _work.StartPage == _page.Id;
 
     /// <summary>"8 touches sur 12", et les touches que la grille 3×3 ne montre pas.</summary>
@@ -177,6 +212,7 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         get
         {
+            if (_page.IsStats) return "Statistiques d'OBS et de Twitch, mises à jour en direct";
             int slots = Columns * _work.Rows;
             int first = IsChildPage ? 1 : 0;
             int used = _page.Buttons.Count(b => b.Pos >= first && b.Pos < slots);
@@ -215,6 +251,16 @@ public sealed partial class EditorViewModel : ObservableObject
     private void AddPage()
     {
         ShowPage(_work.AddPage("Nouvelle page"));
+        Touch();
+    }
+
+    /// <summary>Ajoute une page de statistiques, en page principale : on y arrive en glissant le doigt.</summary>
+    [RelayCommand]
+    private void AddStatsPage()
+    {
+        var page = _work.AddPage("Statistiques");
+        page.Stats = StatsBoard.DefaultIds();
+        ShowPage(page);
         Touch();
     }
 
@@ -352,7 +398,14 @@ public sealed partial class EditorViewModel : ObservableObject
 
         SelectedTile = null;
         Tiles.Clear();
-        for (int pos = 0; pos < Columns * _work.Rows; pos++)
+        StatCards.Clear();
+        foreach (var id in _page.Stats ?? [])
+        {
+            var card = new StatCard(id, StatsBoard.NameOf(id));
+            if (_stats.TryGetValue(id, out var item)) (card.Value, card.Style) = (item.Value, item.Style);
+            StatCards.Add(card);
+        }
+        for (int pos = 0; pos < (_page.IsStats ? 0 : Columns * _work.Rows); pos++)
         {
             bool back = IsReserved(pos);
             Tiles.Add(new TileViewModel(this, pos, back ? null : _page.Buttons.FirstOrDefault(b => b.Pos == pos), back));

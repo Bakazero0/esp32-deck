@@ -11,6 +11,9 @@ using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Protocol;
+using EspDeck.Core.Sync;
+using EspDeck.Core.Twitch;
 using EspDeck.Core.Updates;
 
 namespace EspDeck.App;
@@ -30,6 +33,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly ObsService _obs = new();
     private readonly ActionRunner _actions;
     private readonly DeckService _deck;
+    private readonly TwitchService _twitch;
+    private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly CancellationTokenSource _cts = new();
     private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
 
@@ -73,9 +78,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _settings = new SettingsStore(_store.Folder);
         ObsSettings = _settings.LoadObs();
         _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs);
-        _deck = new DeckService(() => _profile, _actions, () => _obs.State);
+        _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
+        var twitchHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        twitchHttp.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
+        _twitch = new TwitchService(twitchHttp, TwitchService.DefaultClientId, _settings.LoadTwitch, _settings.SaveTwitch);
+        _twitch.StateChanged += state => Dispatcher.UIThread.Post(() => ShowTwitch(state));
+        _twitch.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
+        _statsTimer.Tick += (_, _) => Editor?.ShowStats(CurrentStats());
         var feed = new FirmwareFeed(http, UpdateAddresses.Files);
         Installer = new InstallViewModel(_deck, feed, port => new SerialFlashPort(port), AddLog);
         Updates = new UpdatesViewModel(updater, feed, _deck.UpdateFirmwareAsync, AddLog);
@@ -90,6 +101,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public void Start()
     {
         _obs.Configure(ObsSettings);
+        _twitch.Start();
+        _statsTimer.Start();
         if (Editor is not null) _deck.Start();
         _ = Updates.RunAsync(_cts.Token);
     }
@@ -149,6 +162,42 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
         Editor?.ShowObs(state);
     }
+
+    // --- Twitch ---
+
+    [ObservableProperty] private string _twitchText = "Non relié";
+    [ObservableProperty] private IBrush _twitchBrush = OfflineBrush;
+    [ObservableProperty] private TwitchState _twitchState = new();
+
+    public bool IsTwitchAvailable => TwitchState.Status != TwitchStatus.Unavailable;
+
+    /// <summary>Le code à saisir s'affiche dans la fenêtre Twitch, qui ouvre le navigateur.</summary>
+    public void LinkTwitch() => _twitch.Link();
+
+    public void CancelTwitchLink() => _twitch.CancelLink();
+
+    public void UnlinkTwitch()
+    {
+        _twitch.Unlink();
+        AddLog("Twitch : compte délié");
+    }
+
+    private void ShowTwitch(TwitchState state)
+    {
+        TwitchState = state;
+        OnPropertyChanged(nameof(IsTwitchAvailable));
+        (TwitchText, TwitchBrush) = state.Status switch
+        {
+            TwitchStatus.Linked => ($"Relié · {state.Login}", ConnectedBrush),
+            TwitchStatus.Linking => ("Code à saisir sur twitch.tv", BusyBrush),
+            TwitchStatus.Connecting => ("Connexion…", BusyBrush),
+            TwitchStatus.Offline => ("Twitch injoignable", ErrorBrush),
+            TwitchStatus.Unavailable => ("Pas encore disponible", OfflineBrush),
+            _ => (state.Error is null ? "Non relié" : "Liaison à refaire", state.Error is null ? OfflineBrush : ErrorBrush),
+        };
+    }
+
+    private IReadOnlyDictionary<string, StatItem> CurrentStats() => StatsBoard.Compute(_obs.State, _twitch.State, DateTime.UtcNow);
 
     /// <summary>Relit le profil du disque ; les modifications en cours sont perdues.</summary>
     [RelayCommand]
@@ -271,6 +320,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var editor = new EditorViewModel(_profile);
             editor.BrightnessChanged += _deck.SetBrightness;
             editor.ShowObs(_obs.State);
+            editor.ShowStats(CurrentStats());
             Editor = editor;
             ProfileError = null;
             return true;
@@ -311,7 +361,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync();
+        _statsTimer.Stop();
         await _deck.DisposeAsync();
         await _obs.DisposeAsync();
+        await _twitch.DisposeAsync();
     }
 }

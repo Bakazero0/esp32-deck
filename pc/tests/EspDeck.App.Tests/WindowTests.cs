@@ -9,6 +9,8 @@ using Avalonia.VisualTree;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Protocol;
+using EspDeck.Core.Twitch;
 using SkiaSharp;
 
 namespace EspDeck.App.Tests;
@@ -400,4 +402,34 @@ public sealed class WindowTests : IDisposable
         Assert.Equal("Stream", store.Load().Name);
         Assert.Single(Directory.GetFiles(_folder, "profile-illisible-*.json"));
     }
+
+    [Fact]
+    public Task StatsPage_ReplacesTheGrid_AndTwitchWindowFollowsTheState() => Run((window, vm) =>
+    {
+        vm.Editor!.AddStatsPageCommand.Execute(null);
+        vm.Editor.ShowStats(new Dictionary<string, StatItem>
+        {
+            ["time"] = new("time", "1:23:05", "alert"),
+            ["bitrate"] = new("bitrate", "6\u00a0012\u00a0kb/s", "normal"),
+            ["cpu"] = new("cpu", "12,3\u00a0%", "normal"),
+            ["viewers"] = new("viewers", "1\u00a0234", "normal"),
+            ["follower"] = new("follower", "Lucas_Gamer42", "normal"),
+            ["sub"] = new("sub", "—", "muted"),
+        });
+        Shot(window, "13-statistiques");
+        Assert.True(Named<ItemsControl>(window, "StatGrid").IsVisible);
+        Assert.False(Named<ItemsControl>(window, "TileGrid").IsVisible);
+
+        var twitch = new TwitchWindow { DataContext = vm };
+        vm.TwitchState = new TwitchState { Status = TwitchStatus.NotLinked };
+        twitch.Show();
+        Shot(twitch, "14-twitch");
+        Assert.True(Named<StackPanel>(twitch, "NotLinked").IsVisible);
+        Assert.False(Named<StackPanel>(twitch, "Linked").IsVisible);
+
+        vm.TwitchState = new TwitchState { Status = TwitchStatus.Linked, Login = "sosmika" };
+        Shot(twitch, "15-twitch-relie");
+        Assert.True(Named<StackPanel>(twitch, "Linked").IsVisible);
+        twitch.Close();
+    });
 }

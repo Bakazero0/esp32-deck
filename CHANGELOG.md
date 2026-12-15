@@ -2,6 +2,17 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.6.0 (pas encore publiée)
+
+### Logiciel
+
+- Page de statistiques : « + Ajouter » → « Page de statistiques ». Elle affiche le temps de diffusion, le débit et le processeur utilisé par OBS, ainsi que les spectateurs, le dernier follow et le dernier sub de la chaîne Twitch.
+- Liaison avec Twitch (« Régler… » à côté de Twitch) : un code à valider dans le navigateur, sans donner son mot de passe. ESP32 Deck peut seulement lire les followers et les abonnés.
+
+### Firmware 0.5.0
+
+- Affichage de la page de statistiques, avec des chiffres en grand.
+
 ## 0.5.0
 
 ### Logiciel

@@ -70,11 +70,12 @@ public sealed class DeviceBundle
             Pages: profile.Pages.Select(page => new DevicePage(
                 page.Id, page.Name, string.IsNullOrEmpty(page.Parent) ? null : page.Parent,
                 page.Buttons
-                    .Where(b => b.Pos >= 0 && b.Pos < slots)
+                    .Where(b => !page.IsStats && b.Pos >= 0 && b.Pos < slots)
                     .OrderBy(b => b.Pos)
                     .Select(b => new DeviceButton(b.Pos, b.Id, b.Label, IconFile(b.Icon, b.IconColor),
                         string.IsNullOrEmpty(b.Nav) ? null : b.Nav))
-                    .ToList()))
+                    .ToList(),
+                page.Stats?.Take(StatsBoard.MaxStats).Select(id => new DeviceStat(id, StatsBoard.NameOf(id))).ToList()))
                 .ToList());
 
         files[ConfigPath] = JsonSerializer.SerializeToUtf8Bytes(config, Json);
@@ -88,7 +89,9 @@ public sealed class DeviceBundle
 
     private sealed record DeviceConfig(int Version, string Grid, int Brightness, string StartPage, List<DevicePage> Pages);
 
-    private sealed record DevicePage(string Id, string Name, string? Parent, List<DeviceButton> Buttons);
+    private sealed record DevicePage(string Id, string Name, string? Parent, List<DeviceButton> Buttons, List<DeviceStat>? Stats);
+
+    private sealed record DeviceStat(string Id, string Name);
 
     private sealed record DeviceButton(int Pos, string Id, string Label, string? Icon, string? Nav);
 }

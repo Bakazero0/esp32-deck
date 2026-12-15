@@ -5,9 +5,18 @@
              x:DataType="app:MainViewModel">
   <Panel>
     <!-- Rien de sélectionné, ou emplacement vide -->
-    <TextBlock Classes="muted" Margin="24" TextAlignment="Center" VerticalAlignment="Center"
-               IsVisible="{Binding !#Fields.IsVisible}"
-               Text="Sélectionnez une touche pour la modifier, ou choisissez une action dans la liste de gauche pour en créer une." />
+    <StackPanel Margin="24" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding Editor.IsStatsPage, FallbackValue=False}">
+      <TextBlock Text="Page de statistiques" FontSize="16" FontWeight="Bold" />
+      <TextBlock Classes="muted" Text="Temps de diffusion, débit et processeur viennent d'OBS : il doit être ouvert et relié (« Régler… » à gauche)." />
+      <TextBlock Classes="muted" Text="Spectateurs, dernier follow et dernier sub viennent de votre chaîne Twitch, à relier une fois (« Régler… » à gauche)." />
+      <TextBlock Classes="muted" Text="Le dernier sub est retenu à partir du moment où la chaîne est reliée : Twitch ne donne pas l'historique." />
+    </StackPanel>
+
+    <Panel IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}">
+      <TextBlock Classes="muted" Margin="24" TextAlignment="Center" VerticalAlignment="Center"
+                 IsVisible="{Binding !#Fields.IsVisible}"
+                 Text="Sélectionnez une touche pour la modifier, ou choisissez une action dans la liste de gauche pour en créer une." />
+    </Panel>
 
     <ScrollViewer x:Name="Fields" IsVisible="{Binding Editor.SelectedTile.HasButton, FallbackValue=False, TargetNullValue=False}">
       <StackPanel Margin="18" Spacing="18" DataContext="{Binding Editor.SelectedTile}" x:DataType="app:TileViewModel">

@@ -7,7 +7,14 @@ using System.Text.Json.Serialization;
 namespace EspDeck.Core.Protocol;
 
 public sealed record DeckInfo(
-    int Proto, string Fw, string Board, int[] Screen, string? Partition, long FsFree, string? ConfigSha256);
+    int Proto, string Fw, string Board, int[] Screen, string? Partition, long FsFree, string? ConfigSha256, string[]? Features = null)
+{
+    /// <summary>Le firmware sait afficher une page de statistiques (0.5.0 et suivants).</summary>
+    public bool HasStats => Features?.Contains("stats") == true;
+}
+
+/// <summary>Valeur d'une statistique (SET_STATS). <paramref name="Style"/> : normal, muted, accent ou alert.</summary>
+public sealed record StatItem(string Id, string Value, string Style);
 
 public sealed record DeckFile(string Path, long Size);
 
@@ -70,6 +77,9 @@ public sealed class DeckClient(DeckLink link)
 
     public Task SetStateAsync(ButtonState state, CancellationToken ct = default) =>
         AckAsync(FrameType.SetState, ToJson(state), ct);
+
+    public Task SetStatsAsync(IEnumerable<StatItem> items, CancellationToken ct = default) =>
+        AckAsync(FrameType.SetStats, ToJson(new { items }), ct);
 
     public Task SetBrightnessAsync(int percent, CancellationToken ct = default) =>
         AckAsync(FrameType.SetBrightness, ToJson(new { value = percent }), ct);

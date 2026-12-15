@@ -49,6 +49,7 @@ Après décodage COBS :
 | `0x20` | SET_STATE      | voir §5                                          | ACK          |
 | `0x21` | SET_BRIGHTNESS | `{"value":70}` (0–100)                           | ACK          |
 | `0x22` | SHOW_PAGE      | `{"page":"stream"}`                              | ACK          |
+| `0x23` | SET_STATS      | voir §5 bis (firmware 0.5.0 et suivants)         | ACK          |
 | `0x30` | OTA_BEGIN      | `{"size":1534208,"sha256":"…","version":"0.4.0"}` | ACK         |
 | `0x31` | OTA_CHUNK      | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
 | `0x32` | OTA_END        | vide (vérifie, active la partition, redémarre)    | ACK          |
@@ -58,7 +59,7 @@ Après décodage COBS :
 
 | Type   | Nom     | Payload                                                       |
 |--------|---------|---------------------------------------------------------------|
-| `0x81` | INFO    | `{"proto":1,"fw":"0.1.0","board":"4848S040","screen":[480,480],"fsFree":9437184,"configSha256":"…"}` |
+| `0x81` | INFO    | `{"proto":1,"fw":"0.5.0","features":["stats"],"board":"4848S040","screen":[480,480],"fsFree":9437184,"configSha256":"…"}` — `features` : ce que le firmware sait faire en plus du protocole de base |
 | `0x82` | PONG    | vide                                                          |
 | `0x83` | ACK     | `{"ok":true}` ou `{"ok":false,"err":"sha_mismatch"}`           |
 | `0x84` | FILES   | `{"files":[{"path":"/icons/a1b2.bin","size":12300}],"next":50}` — 50 fichiers max par réponse, `next` = `offset` suivant ou `null` |
@@ -126,6 +127,25 @@ champs présents sont modifiés :
 - `clear` : retire toute surcharge de la touche.
 - Les états sont effacés à la déconnexion et au `RELOAD`.
 
+## 5 bis. Page de statistiques (SET_STATS)
+
+Une page qui a un champ `stats` dans la config n'affiche pas de touches mais
+jusqu'à 6 cases (2 colonnes × 3 rangées) : le nom de la statistique en petit,
+sa valeur en grand. Le PC envoie les valeurs qui ont changé :
+
+```json
+{"items":[{"id":"time","value":"1:23:05","style":"alert"},{"id":"viewers","value":"42","style":"normal"}]}
+```
+
+- `style` : `normal`, `muted` (gris, valeur absente), `accent`, `alert`.
+- Sans valeur reçue, une case affiche « — ». Les valeurs sont effacées à la
+  déconnexion et au `RELOAD`.
+- Une valeur trop longue pour sa case défile.
+- Une page de statistiques ouverte depuis un dossier n'a pas de touche retour :
+  son titre (« ‹ Statistiques ») en sert.
+- Le PC n'envoie `SET_STATS` que si `INFO.features` contient `stats` ; un ancien
+  firmware répond `proto` et affiche la page vide.
+
 ## 6. Fichiers sur l'appareil
 
 **`/config.json`** — affichage et navigation uniquement (les actions restent
@@ -152,6 +172,8 @@ dans le profil côté PC) :
 ```
 
 - `grid` : `3x3` ou `4x3`.
+- `stats` (facultatif) : `[{"id":"time","name":"Temps de diffusion"}, …]`, 6
+  au plus. La page devient une page de statistiques (§5 bis) et `buttons` est vide.
 - `nav` : la touche ouvre une page localement (dossier). Les pages qui ont un
   `parent` reçoivent automatiquement une touche retour en position 0.
 

@@ -18,11 +18,11 @@
 #endif
 
 #if DECK_TEST_FAIL == 1
-static const char *FW_VERSION = "0.4.1-test-crash";
+static const char *FW_VERSION = "0.5.1-test-crash";
 #elif DECK_TEST_FAIL == 2
-static const char *FW_VERSION = "0.4.1-test-silent";
+static const char *FW_VERSION = "0.5.1-test-silent";
 #else
-static const char *FW_VERSION = "0.4.0";
+static const char *FW_VERSION = "0.5.0";
 #endif
 static const uint32_t PC_TIMEOUT_MS = 6000;
 
@@ -33,6 +33,7 @@ static void sendInfo(uint8_t seq) {
   JsonDocument doc;
   doc["proto"] = proto::VERSION;
   doc["fw"] = FW_VERSION;
+  doc["features"].add("stats");  // page de statistiques (SET_STATS)
   doc["board"] = "4848S040";
   JsonArray screen = doc["screen"].to<JsonArray>();
   screen.add(480);
@@ -79,6 +80,10 @@ static void onFrame(uint8_t type, uint8_t seq, const uint8_t *payload, size_t le
 
     case proto::SET_STATE:
       pclink::ack(seq, ui::setState(payload, len) ? nullptr : "bad_json");
+      break;
+
+    case proto::SET_STATS:
+      pclink::ack(seq, ui::setStats(payload, len) ? nullptr : "bad_json");
       break;
 
     case proto::SET_BRIGHTNESS: {

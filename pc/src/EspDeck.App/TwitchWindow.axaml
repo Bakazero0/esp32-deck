@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.TwitchWindow"
+        x:DataType="app:MainViewModel"
+        Title="Liaison avec Twitch"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="460" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="16">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Ellipse Width="8" Height="8" Fill="{Binding TwitchBrush}" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding TwitchText}" FontWeight="SemiBold" />
+    </StackPanel>
+
+    <TextBlock x:Name="Unavailable" TextWrapping="Wrap" Classes="muted"
+               Text="La liaison avec Twitch n'est pas encore activée dans cette version d'ESP32 Deck." />
+
+    <!-- Pas de compte relié -->
+    <StackPanel x:Name="NotLinked" Spacing="12">
+      <TextBlock TextWrapping="Wrap"
+                 Text="Reliez votre chaîne pour afficher sur la page de statistiques les spectateurs, le dernier follow et le dernier sub." />
+      <TextBlock TextWrapping="Wrap" Classes="muted"
+                 Text="ESP32 Deck pourra seulement lire vos followers et vos abonnés. Il ne peut rien publier ni modifier, et ne voit jamais votre mot de passe." />
+      <TextBlock x:Name="Error" Classes="error" TextWrapping="Wrap" />
+      <Button Classes="primary" Content="Relier ma chaîne Twitch" Click="OnLink" />
+    </StackPanel>
+
+    <!-- Code affiché -->
+    <StackPanel x:Name="Linking" Spacing="12">
+      <TextBlock TextWrapping="Wrap" Text="Le navigateur s'est ouvert sur Twitch. Vérifiez que ce code s'affiche, puis cliquez sur « Autoriser » :" />
+      <Border Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1" CornerRadius="9" Padding="12">
+        <TextBlock x:Name="Code" FontSize="28" FontWeight="Bold" HorizontalAlignment="Center" LetterSpacing="4" />
+      </Border>
+      <TextBlock Classes="muted" TextWrapping="Wrap" Text="Navigateur fermé par erreur ? Rouvrez la page, ou allez sur twitch.tv/activate et saisissez le code." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Rouvrir la page" Click="OnOpenPage" />
+        <Button Content="Annuler" Click="OnCancelLink" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Compte relié -->
+    <StackPanel x:Name="Linked" Spacing="12">
+      <TextBlock x:Name="LinkedText" TextWrapping="Wrap" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Le dernier sub est retenu à partir de maintenant : Twitch ne donne pas l'historique des abonnements." />
+      <Button Content="Délier la chaîne" Click="OnUnlink" />
+    </StackPanel>
+
+    <Button Content="Fermer" IsCancel="True" HorizontalAlignment="Right" Click="OnClose" />
+  </StackPanel>
+</Window>

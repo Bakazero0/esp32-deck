@@ -10,6 +10,7 @@ void lightUp();  // allume le retroeclairage (luminosite de la config)
 void showUpdate(int percent);  // ecran de mise a jour ; -1 pour le masquer
 
 bool setState(const uint8_t *json, size_t len);  // SET_STATE, false si JSON invalide
+bool setStats(const uint8_t *json, size_t len);  // SET_STATS, false si JSON invalide
 bool showPage(const char *id);
 void setConnected(bool connected);
 

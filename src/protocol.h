@@ -22,6 +22,7 @@ enum Type : uint8_t {
   SET_STATE = 0x20,
   SET_BRIGHTNESS = 0x21,
   SHOW_PAGE = 0x22,
+  SET_STATS = 0x23,
   OTA_BEGIN = 0x30,
   OTA_CHUNK = 0x31,
   OTA_END = 0x32,
