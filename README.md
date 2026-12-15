@@ -20,6 +20,8 @@ Tout se règle par glisser-déposer. Le logiciel reste ensuite dans la zone de n
 
 Une seule carte est prise en charge : la **Guition ESP32-4848S040** (ESP32-S3, 16 Mo de flash, 8 Mo de PSRAM, écran tactile de 4 pouces en 480×480). Il faut aussi un câble USB-C qui transmet les données, pas seulement la charge.
 
+Pour poser l'écran sur un bureau, ce support imprimé en 3D est conçu pour cette carte : [Support de bureau pour écran tactile Guition 4848s040](https://makerworld.com/fr/models/2327976-touch-screen-desktop-stand-for-guition-4848s040), par cardboxed. Il se télécharge sur MakerWorld, sous la licence de son auteur.
+
 Le logiciel fonctionne sous **Windows 10 et 11**. Il est écrit pour pouvoir être porté sur macOS, mais ce n'est pas encore fait.
 
 ## Installation
