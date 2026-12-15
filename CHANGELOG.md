@@ -2,7 +2,7 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
-## 0.6.0 (pas encore publiée)
+## 0.6.0
 
 ### Logiciel
 
