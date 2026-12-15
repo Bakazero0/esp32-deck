@@ -51,7 +51,7 @@ public sealed record TwitchSettings(string? AccessToken = null, string? RefreshT
 public sealed class TwitchService : IAsyncDisposable
 {
     /// <summary>Identifiant de l'application ESP32 Deck, enregistrée sur dev.twitch.tv (client public, sans secret).</summary>
-    private const string BuiltInClientId = "";
+    private const string BuiltInClientId = "spjefwxo8uylfxqx7lvtk4azdmy0pt";
 
     public static string DefaultClientId =>
         Environment.GetEnvironmentVariable("ESPDECK_TWITCH_CLIENT_ID") is { Length: > 0 } id ? id : BuiltInClientId;

@@ -18,11 +18,11 @@
 #endif
 
 #if DECK_TEST_FAIL == 1
-static const char *FW_VERSION = "0.5.1-test-crash";
+static const char *FW_VERSION = "0.5.2-test-crash";
 #elif DECK_TEST_FAIL == 2
-static const char *FW_VERSION = "0.5.1-test-silent";
+static const char *FW_VERSION = "0.5.2-test-silent";
 #else
-static const char *FW_VERSION = "0.5.0";
+static const char *FW_VERSION = "0.5.1";
 #endif
 static const uint32_t PC_TIMEOUT_MS = 6000;
 

@@ -32,7 +32,7 @@
 #define LV_FONT_MONTSERRAT_16 1
 
 // Polices du projet (accents francais), generees par tools/gen_font.py
-#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(deck_font_14) LV_FONT_DECLARE(deck_font_16) LV_FONT_DECLARE(deck_font_30)
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(deck_font_14) LV_FONT_DECLARE(deck_font_16) LV_FONT_DECLARE(deck_font_22) LV_FONT_DECLARE(deck_font_30)
 #define LV_FONT_DEFAULT &deck_font_16
 
 #define LV_USE_THEME_DEFAULT 1

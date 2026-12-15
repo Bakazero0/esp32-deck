@@ -318,8 +318,8 @@
                       <Border Background="{Binding Background}" BorderBrush="{Binding Border}" BorderThickness="2" CornerRadius="14" Padding="14,12">
                         <Grid RowDefinitions="Auto,*">
                           <TextBlock Text="{Binding Name}" FontSize="14" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Row="1" Text="{Binding Value}" FontSize="30" FontWeight="Medium" Foreground="{Binding Foreground}"
-                                     VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Row="1" Text="{Binding Value}" FontSize="{Binding ValueSize}" FontWeight="Medium" Foreground="{Binding Foreground}"
+                                     VerticalAlignment="Bottom" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                         </Grid>
                       </Border>
                     </DataTemplate>

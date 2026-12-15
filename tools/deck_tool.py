@@ -5,6 +5,7 @@
     python tools/deck_tool.py --port COM5 demo      # envoie la config de demo puis ecoute
     python tools/deck_tool.py --port COM5 listen    # ecoute et simule les retours d'etat
     python tools/deck_tool.py --port COM5 update .pio/build/esp32-4848s040/firmware.bin
+    python tools/deck_tool.py --port COM5 stats     # faux pseudos de plus en plus longs sur la page de statistiques
 
 Icones de demo dessinees avec la police Windows "Segoe MDL2 Assets" (test local uniquement).
 """
@@ -21,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HELLO, PING = 0x01, 0x02
 FILE_BEGIN, FILE_CHUNK, FILE_END, FILE_DELETE, FILE_LIST, RELOAD = 0x10, 0x11, 0x12, 0x13, 0x14, 0x15
-SET_STATE, SET_BRIGHTNESS, SHOW_PAGE = 0x20, 0x21, 0x22
+SET_STATE, SET_BRIGHTNESS, SHOW_PAGE, SET_STATS = 0x20, 0x21, 0x22, 0x23
 OTA_BEGIN, OTA_CHUNK, OTA_END, OTA_ABORT = 0x30, 0x31, 0x32, 0x33
 INFO, PONG, ACK, FILES, BUTTON, PAGE, LOG = 0x81, 0x82, 0x83, 0x84, 0x90, 0x91, 0x9F
 
@@ -321,11 +322,40 @@ def listen(deck, state_icons):
 
 # --- Ligne de commande ----------------------------------------------------
 
+# Pseudos Twitch : 25 caracteres au plus
+STATS_DEMO = [
+    ("courts", "Lucas", "Zoé"),
+    ("moyens", "xX_DarkSasuke_Xx", "MademoiselleCookie"),
+    ("25 caracteres", "TheLongestTwitchNameEver1", "Mmmmmmmmmmmmmmmmmmmmmmmmm"),
+    ("25 caracteres larges", "WWWWWWWWWWWWWWWWWWWWWWWWW", "le_plus_long_pseudo_2026x"),
+]
+
+
+def stats_demo(deck):
+    """Fait defiler des pseudos de plus en plus longs, 8 s chacun, en gardant la liaison."""
+    i = 0
+    while True:
+        label, follower, sub = STATS_DEMO[i % len(STATS_DEMO)]
+        deck.request_ok(SET_STATS, {"items": [
+            {"id": "time", "value": "1:23:05", "style": "alert"},
+            {"id": "bitrate", "value": "6\u00a0012\u00a0kb/s", "style": "normal"},
+            {"id": "cpu", "value": "12,3\u00a0%", "style": "normal"},
+            {"id": "viewers", "value": "1\u00a0234", "style": "normal"},
+            {"id": "follower", "value": follower, "style": "normal"},
+            {"id": "sub", "value": sub, "style": "normal"},
+        ]})
+        print(f"Pseudos {label} : {follower} / {sub}")
+        for _ in range(4):
+            time.sleep(2)
+            deck.request(PING)
+        i += 1
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", required=True)
     parser.add_argument("--grid", default="4x3", choices=["4x3", "3x3"])
-    parser.add_argument("command", choices=["info", "ls", "demo", "listen", "icons", "update"])
+    parser.add_argument("command", choices=["info", "ls", "demo", "listen", "icons", "update", "stats"])
     parser.add_argument("arg", nargs="?")
     args = parser.parse_args()
 
@@ -356,6 +386,8 @@ def main():
             print(f"  {f['path']:<40} {f['size']:>8} o")
     elif args.command == "demo":
         listen(deck, push_demo(deck, args.grid))
+    elif args.command == "stats":
+        stats_demo(deck)
     elif args.command == "listen":
         _, state_icons = build_demo(args.grid)
         listen(deck, state_icons)

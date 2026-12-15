@@ -405,8 +405,30 @@ static void applyStat(StatCard &c) {
   lv_obj_set_style_bg_color(c.obj, lv_color_hex(bg), 0);
   lv_obj_set_style_border_color(c.obj, lv_color_hex(border), 0);
   lv_obj_set_style_text_color(c.value, lv_color_hex(text), 0);
-  // Ne relance pas le defilement d'un nom long si rien ne change
-  if (strcmp(lv_label_get_text(c.value), value) != 0) lv_label_set_text(c.value, value);
+  if (strcmp(lv_label_get_text(c.value), value) == 0) return;
+
+  // Pseudo long : plus petit, sur deux lignes au plus, puis coupe avec des points
+  lv_coord_t width = lv_obj_get_content_width(c.obj);
+  lv_point_t size;
+  lv_txt_get_size(&size, value, &deck_font_30, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  // Hauteur toujours explicite : en taille automatique, LVGL garde parfois celle du texte precedent
+  const lv_font_t *font = &deck_font_30;
+  lv_coord_t height = lv_font_get_line_height(font);
+  if (size.x > width) {
+    // 22 px sur 2 lignes, sinon 16 px sur 3 lignes : un pseudo Twitch (25 caracteres) tient toujours en entier
+    font = &deck_font_22;
+    int lines = 2;
+    lv_txt_get_size(&size, value, font, 0, 0, width, LV_TEXT_FLAG_NONE);
+    if (size.y > lines * lv_font_get_line_height(font)) {
+      font = &deck_font_16;
+      lines = 3;
+      lv_txt_get_size(&size, value, font, 0, 0, width, LV_TEXT_FLAG_NONE);
+    }
+    height = LV_MIN(size.y, lines * lv_font_get_line_height(font));
+  }
+  lv_obj_set_style_text_font(c.value, font, 0);
+  lv_obj_set_height(c.value, height);
+  lv_label_set_text(c.value, value);
 }
 
 static void addCard(int index, const StatCfg *cfg) {
@@ -429,12 +451,13 @@ static void addCard(int index, const StatCfg *cfg) {
 
   lv_obj_t *value = lv_label_create(obj);
   lv_obj_set_width(value, LV_PCT(100));
-  lv_label_set_long_mode(value, LV_LABEL_LONG_SCROLL_CIRCULAR);
+  lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
   lv_obj_set_style_text_font(value, &deck_font_30, 0);
   lv_label_set_text(value, "");
   lv_obj_align(value, LV_ALIGN_BOTTOM_LEFT, 0, 0);
 
   cards.push_back({obj, value, cfg});
+  lv_obj_update_layout(obj);  // largeur connue pour choisir la taille du texte
   applyStat(cards.back());
 }
 

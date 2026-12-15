@@ -31,6 +31,11 @@ public sealed partial class StatCard(string id, string name) : ObservableObject
     [ObservableProperty] private string _value = "—";
     [ObservableProperty] private string _style = "muted";
 
+    /// <summary>Comme sur l'appareil : plus petit, sur deux ou trois lignes, quand la valeur ne tient pas en grand.</summary>
+    public double ValueSize => Value.Length switch { > 18 => 16, > 11 => 22, _ => 30 };
+
+    partial void OnValueChanged(string value) => OnPropertyChanged(nameof(ValueSize));
+
     public string Foreground => Style switch { "alert" => "#fecaca", "muted" => "#8a919c", _ => "#e6e8eb" };
     public string Background => Style switch { "alert" => "#3a1416", "accent" => "#13243f", _ => "#1c2027" };
     public string Border => Style switch { "alert" => "#ef4444", "accent" => "#3b82f6", _ => "#2a2f38" };
