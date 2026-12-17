@@ -71,6 +71,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Une carte est branchée mais n'a pas le firmware du deck.</summary>
     [ObservableProperty] private bool _isUnknownBoard;
+    [ObservableProperty] private bool _isMissingDriver;
+    [ObservableProperty] private bool _isBadConnection;
 
     public MainViewModel(ProfileStore? store = null, IAppUpdater? updater = null)
     {
@@ -224,6 +226,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     [RelayCommand]
+    private void OpenDriverPage() => UsbHelp.OpenDriverPage();
+
+    [RelayCommand]
     private void OpenProfileFolder() =>
         Process.Start(new ProcessStartInfo { FileName = _store.Folder, UseShellExecute = true })?.Dispose();
 
@@ -344,6 +349,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _ => ("Recherche de l'appareil…", OfflineBrush),
         };
         IsUnknownBoard = status.UnknownBoard;
+        IsMissingDriver = status.Usb == UsbProblem.MissingDriver;
+        IsBadConnection = status.Usb == UsbProblem.BadConnection;
         IsConnected = status.State is DeckState.Connected or DeckState.Syncing;
         // Pendant le redémarrage qui suit une mise à jour, on garde la dernière version connue
         if (status.Info is not null || status.State == DeckState.Searching) Updates.ShowDevice(status.Info);

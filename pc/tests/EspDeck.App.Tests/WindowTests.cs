@@ -117,6 +117,22 @@ public sealed class WindowTests : IDisposable
     }, CancellationToken.None);
 
     [Fact]
+    public Task UsbProblems_ShowAdvice() => Run((window, vm) =>
+    {
+        Assert.False(Named<StackPanel>(window, "MissingDriver").IsVisible);
+        Assert.False(Named<TextBlock>(window, "BadConnection").IsVisible);
+
+        vm.IsMissingDriver = true;
+        Shot(window, "16-pilote-manquant");
+        Assert.True(Named<StackPanel>(window, "MissingDriver").IsVisible);
+
+        vm.IsMissingDriver = false;
+        vm.IsBadConnection = true;
+        Shot(window, "17-cable");
+        Assert.True(Named<TextBlock>(window, "BadConnection").IsVisible);
+    });
+
+    [Fact]
     public Task InstallWindow_ProposedForUnknownBoard() => Run((window, vm) =>
     {
         Assert.False(Named<StackPanel>(window, "UnknownBoard").IsVisible);

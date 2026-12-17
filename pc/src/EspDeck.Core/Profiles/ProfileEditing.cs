@@ -103,6 +103,25 @@ public static class ProfileEditing
         (profile.Pages[a], profile.Pages[b]) = (other, page);
     }
 
+    /// <summary>
+    /// Page de même niveau que <paramref name="page"/> à laquelle se rapporte <paramref name="target"/> :
+    /// la cible elle-même, ou celle de ses ancêtres qui est sœur de la page. Null si aucune (autre branche, ou la page elle-même).
+    /// </summary>
+    public static PageDef? DropAnchor(this Profile profile, PageDef page, PageDef target)
+    {
+        for (var p = target; p is not null; p = profile.FindPage(p.Parent))
+            if (p.Parent == page.Parent) return p == page ? null : p;
+        return null;
+    }
+
+    /// <summary>Place une page juste avant ou juste après une page de même niveau (ses sous-pages la suivent).</summary>
+    public static bool MovePageNear(this Profile profile, PageDef page, PageDef target, bool after)
+    {
+        if (target == page || target.Parent != page.Parent || !profile.Pages.Remove(page)) return false;
+        profile.Pages.Insert(profile.Pages.IndexOf(target) + (after ? 1 : 0), page);
+        return true;
+    }
+
     /// <summary>Déplace une touche ; si la place est prise, les deux touches s'échangent.</summary>
     public static void MoveButton(this PageDef page, int from, int to)
     {

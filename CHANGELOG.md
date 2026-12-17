@@ -2,6 +2,15 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.6.1
+
+### Logiciel
+
+- Ordre des pages : glissez une page dans la liste pour la déplacer, ou utilisez les flèches ▲▼ de la page sélectionnée. L'ordre des pages principales est celui dans lequel on les fait défiler sur l'appareil.
+- Carte non détectée : si le pilote USB (CH340) manque sur l'ordinateur, l'application le signale et ouvre la page officielle de téléchargement. Si Windows indique un « Périphérique USB inconnu », elle conseille de changer de câble ou de port.
+
+Le firmware reste en version 0.5.1.
+
 ## 0.6.0
 
 ### Logiciel

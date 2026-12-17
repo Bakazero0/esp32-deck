@@ -10,7 +10,10 @@ namespace EspDeck.Core;
 public enum DeckState { Searching, Syncing, Connected, Updating }
 
 /// <param name="UnknownBoard">Une carte est branchée mais ne répond pas comme un deck.</param>
-public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? Info = null, bool UnknownBoard = false);
+/// <param name="UnknownBoard">Une carte CH340 répond, mais sans le firmware du deck.</param>
+/// <param name="Usb">Pendant la recherche : ce qui empêche peut-être la carte d'apparaître.</param>
+public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? Info = null, bool UnknownBoard = false,
+                                UsbProblem Usb = UsbProblem.None);
 
 /// <summary>
 /// Trouve l'appareil, garde la connexion (PING toutes les 2 s), lui envoie le profil
@@ -111,12 +114,16 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     {
         while (!ct.IsCancellationRequested)
         {
-            SetStatus(_rebooting is null ? new DeckStatus(DeckState.Searching, UnknownBoard: _status.UnknownBoard) : new DeckStatus(DeckState.Updating));
+            SetStatus(_rebooting is null ? new DeckStatus(DeckState.Searching, UnknownBoard: _status.UnknownBoard, Usb: _status.Usb) : new DeckStatus(DeckState.Updating));
             var found = await FindDeviceAsync(ct);
             if (found is null)
             {
                 if (_rebooting is null && !ct.IsCancellationRequested)
-                    SetStatus(new DeckStatus(DeckState.Searching, UnknownBoard: PlatformServices.BoardPorts().Count > 0));
+                {
+                    bool unknown = PlatformServices.BoardPorts().Count > 0;
+                    SetStatus(new DeckStatus(DeckState.Searching, UnknownBoard: unknown,
+                                             Usb: unknown ? UsbProblem.None : PlatformServices.UsbProblem()));
+                }
                 if (_rebooting is { } lost && DateTime.UtcNow > lost.Deadline)
                 {
                     _rebooting = null;

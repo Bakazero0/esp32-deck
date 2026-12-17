@@ -43,6 +43,52 @@ public class EditorTests
     }
 
     [Fact]
+    public void DropPage_ReordersSiblings_AndKeepsSubPagesUnderTheirParent()
+    {
+        var profile = DefaultProfile.Create();
+        profile.AddPage("Sous B", profile.AddPage("B").Id);
+        profile.AddPage("C");
+        var editor = new EditorViewModel(profile);
+        PageItem Row(string name) => editor.Pages.Single(r => r.Page.Name == name);
+        string Order() => string.Join(",", editor.Pages.Select(r => r.Page.Name));
+
+        // C posée avant B : la sous-page reste sous B
+        editor.DropPage(Row("C"), Row("B"), after: false);
+        Assert.Equal("Stream,Apps,Bureau,C,B,Sous B", Order());
+        Assert.True(editor.IsDirty);
+        Assert.Equal("C", editor.SelectedPage!.Page.Name);
+
+        // Une page principale lâchée sur une sous-page se rapporte à la page parente, et se pose après tout son groupe ;
+        // ses propres sous-pages la suivent
+        Assert.Same(Row("B"), editor.DropAnchor(Row("Stream"), Row("Sous B")));
+        Assert.Same(Row("Sous B"), editor.LastRowOf(Row("B")));
+        editor.DropPage(Row("Stream"), Row("B"), after: true);
+        Assert.Equal("Bureau,C,B,Sous B,Stream,Apps", Order());
+
+        // Une sous-page ne sort pas de son groupe, et une page ne se pose pas sur elle-même ou sous elle-même
+        Assert.Null(editor.DropAnchor(Row("Sous B"), Row("C")));
+        Assert.Null(editor.DropAnchor(Row("B"), Row("Sous B")));
+        Assert.Null(editor.DropAnchor(Row("B"), Row("B")));
+    }
+
+    [Fact]
+    public void MovePageArrows_FollowTheSelectedPage()
+    {
+        var profile = DefaultProfile.Create();
+        var b = profile.AddPage("B");
+        var editor = new EditorViewModel(profile);
+        editor.ShowPage(b.Id);
+        Assert.False(editor.MovePageDownCommand.CanExecute(null));
+
+        editor.MovePageUpCommand.Execute(null);
+        editor.MovePageUpCommand.Execute(null);
+
+        Assert.Equal("B", editor.Pages[0].Page.Name);
+        Assert.False(editor.MovePageUpCommand.CanExecute(null));
+        Assert.True(editor.MovePageDownCommand.CanExecute(null));
+    }
+
+    [Fact]
     public void MoveTile_Swaps()
     {
         var editor = NewEditor();

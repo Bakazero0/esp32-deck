@@ -51,7 +51,7 @@ public sealed partial class InstallViewModel(DeckService deck, FirmwareFeed feed
         var boards = PlatformServices.BoardPorts();
         Ports = boards.Count > 0 ? boards : PlatformServices.CandidatePorts();
         Port = Ports.Contains(Port) ? Port : Ports.FirstOrDefault();
-        if (Ports.Count == 0) Show("Aucune carte détectée. Branchez-la avec un câble qui transmet les données.");
+        if (Ports.Count == 0) Show(UsbHelp.NoBoard(PlatformServices.UsbProblem()));
         else if (!IsError) Show("");
     }
 

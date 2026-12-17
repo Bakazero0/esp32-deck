@@ -65,6 +65,31 @@
     <Style Selector="ListBox.pages ListBoxItem">
       <Setter Property="Padding" Value="10,7" />
       <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
+    </Style>
+    <!-- Trait qui montre où la page glissée va se poser -->
+    <Style Selector="ListBox.pages ListBoxItem.dropBefore">
+      <Setter Property="BorderThickness" Value="0,2,0,0" />
+    </Style>
+    <Style Selector="ListBox.pages ListBoxItem.dropAfter">
+      <Setter Property="BorderThickness" Value="0,0,0,2" />
+    </Style>
+    <!-- Flèches de déplacement, seulement sur la page sélectionnée -->
+    <Style Selector="ListBox.pages StackPanel.moves">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="ListBox.pages ListBoxItem:selected StackPanel.moves">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="StackPanel.moves Button">
+      <Setter Property="Padding" Value="5,0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="StackPanel.moves Button:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Opacity" Value="0.35" />
     </Style>
     <Style Selector="TextBox.title">
       <Setter Property="FontSize" Value="18" />
@@ -176,6 +201,15 @@
                     <TextBlock Classes="muted" Text="Une carte est branchée, mais elle n'a pas le firmware ESP32 Deck." />
                     <Button Classes="primary" Content="Installer le firmware…" Click="OnInstall" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                   </StackPanel>
+                  <StackPanel x:Name="MissingDriver" IsVisible="{Binding IsMissingDriver}" Spacing="8" Margin="0,6,0,0">
+                    <TextBlock Classes="error" TextWrapping="Wrap" Text="{x:Static app:UsbHelp.MissingDriver}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{x:Static app:UsbHelp.DriverSteps}" />
+                    <Button Classes="primary" Content="Télécharger le pilote…" Command="{Binding OpenDriverPageCommand}"
+                            ToolTip.Tip="Ouvre la page officielle de WCH, le fabricant de la puce USB"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock x:Name="BadConnection" IsVisible="{Binding IsBadConnection}" Classes="muted" TextWrapping="Wrap" Margin="0,6,0,0"
+                             Text="{x:Static app:UsbHelp.BadConnection}" />
                   <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
                     <TextBlock Text="Luminosité" Classes="muted" />
                     <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Editor.Brightness, StringFormat={}{0} %, FallbackValue=''}" />
@@ -219,15 +253,24 @@
                     </Button.Flyout>
                   </Button>
                 </Grid>
-                <ListBox Classes="pages" ItemsSource="{Binding Editor.Pages}" SelectedItem="{Binding Editor.SelectedPage}" Background="Transparent">
+                <ListBox x:Name="PageList" Classes="pages" ItemsSource="{Binding Editor.Pages}" SelectedItem="{Binding Editor.SelectedPage}" Background="Transparent"
+                         DragDrop.AllowDrop="True">
                   <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="app:PageItem">
-                      <Grid ColumnDefinitions="*,Auto" Margin="{Binding Indent}">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                      <Grid ColumnDefinitions="*,Auto,Auto" Margin="{Binding Indent}" Background="Transparent"
+                            ToolTip.Tip="Glissez la page pour changer l'ordre"
+                            PointerPressed="OnDragSourcePressed" PointerMoved="OnDragSourceMoved">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="départ" Classes="muted" FontSize="11" IsVisible="{Binding IsStart}"
                                    ToolTip.Tip="Page affichée au démarrage de l'appareil" />
                         <TextBlock Grid.Column="1" Text="non reliée" Classes="error" FontSize="11" IsVisible="{Binding IsUnreachable}"
                                    ToolTip.Tip="Aucune touche n'ouvre cette sous-page" />
+                        <StackPanel Grid.Column="2" Classes="moves" Orientation="Horizontal" Margin="6,0,-4,0" VerticalAlignment="Center">
+                          <Button Content="▲" ToolTip.Tip="Monter"
+                                  Command="{Binding $parent[Window].((app:MainViewModel)DataContext).Editor.MovePageUpCommand}" />
+                          <Button Content="▼" ToolTip.Tip="Descendre"
+                                  Command="{Binding $parent[Window].((app:MainViewModel)DataContext).Editor.MovePageDownCommand}" />
+                        </StackPanel>
                       </Grid>
                     </DataTemplate>
                   </ListBox.ItemTemplate>

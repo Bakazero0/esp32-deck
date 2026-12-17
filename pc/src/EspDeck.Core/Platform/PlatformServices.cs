@@ -48,6 +48,20 @@ public static class PlatformServices
         return OperatingSystem.IsWindows() ? ports.Intersect(WindowsUsbPorts.Ch340(), StringComparer.OrdinalIgnoreCase).ToList() : ports;
     }
 
+    /// <summary>Ce qui empêche peut-être une carte branchée d'être vue (pilote manquant, câble) ; seulement sous Windows.</summary>
+    public static UsbProblem UsbProblem()
+    {
+        if (!OperatingSystem.IsWindows()) return Platform.UsbProblem.None;
+        try
+        {
+            return WindowsUsbDevices.Problem();
+        }
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return Platform.UsbProblem.None;
+        }
+    }
+
     // Sans prise en charge, l'action se contente de lancer le programme
     private sealed class UnsupportedWindowActivator : IWindowActivator
     {

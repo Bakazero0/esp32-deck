@@ -25,6 +25,9 @@ public partial class MainWindow : Window
         DragDrop.AddDragOverHandler(TileGrid, OnDragOver);
         DragDrop.AddDragLeaveHandler(TileGrid, (_, _) => SetDropTarget(null));
         DragDrop.AddDropHandler(TileGrid, OnDrop);
+        DragDrop.AddDragOverHandler(PageList, OnPageDragOver);
+        DragDrop.AddDragLeaveHandler(PageList, (_, _) => SetPageDropLine(null, false));
+        DragDrop.AddDropHandler(PageList, OnPageDrop);
     }
 
     // La croix réduit dans la zone de notification ; on quitte par le menu de l'icône
@@ -66,7 +69,7 @@ public partial class MainWindow : Window
     private void OnDragOver(object? sender, DragEventArgs e)
     {
         var item = e.DataTransfer.TryGetValue(DragFormat);
-        var target = item is null ? null : TileAt(e.Source);
+        var target = item is LibraryItem or TileViewModel ? TileAt(e.Source) : null;
         e.DragEffects = target is null ? DragDropEffects.None
             : item is TileViewModel ? DragDropEffects.Move : DragDropEffects.Copy;
         SetDropTarget(target);
@@ -105,6 +108,51 @@ public partial class MainWindow : Window
         _dropTarget?.Classes.Remove("drop");
         _dropTarget = target;
         target?.Classes.Add("drop");
+    }
+
+    // --- Ordre des pages ---
+
+    private ListBoxItem? _pageDropLine;
+
+    /// <summary>Où poser la page glissée : la ligne de même niveau visée, et avant ou après elle.</summary>
+    private (PageItem Anchor, bool After)? PageDropAt(DragEventArgs e)
+    {
+        if (Editor is not { } editor || e.DataTransfer.TryGetValue(DragFormat) is not PageItem dragged) return null;
+        for (var c = e.Source as StyledElement; c is not null; c = c.Parent)
+        {
+            if (c is not ListBoxItem { DataContext: PageItem over } row) continue;
+            if (editor.DropAnchor(dragged, over) is not { } anchor) return null;
+            // Sur une sous-page d'une page sœur, on se pose après cette page sœur
+            bool after = anchor != over || e.GetPosition(row).Y > row.Bounds.Height / 2;
+            return (anchor, after);
+        }
+        return null;
+    }
+
+    private void OnPageDragOver(object? sender, DragEventArgs e)
+    {
+        var drop = PageDropAt(e);
+        e.DragEffects = drop is null ? DragDropEffects.None : DragDropEffects.Move;
+        if (drop is { } d && Editor is { } editor)
+            SetPageDropLine(PageList.ContainerFromItem(d.After ? editor.LastRowOf(d.Anchor) : d.Anchor) as ListBoxItem, d.After);
+        else SetPageDropLine(null, false);
+        e.Handled = true;
+    }
+
+    private void OnPageDrop(object? sender, DragEventArgs e)
+    {
+        var drop = PageDropAt(e);
+        SetPageDropLine(null, false);
+        e.Handled = true;
+        if (drop is { } d && e.DataTransfer.TryGetValue(DragFormat) is PageItem dragged) Editor?.DropPage(dragged, d.Anchor, d.After);
+    }
+
+    private void SetPageDropLine(ListBoxItem? row, bool after)
+    {
+        _pageDropLine?.Classes.Remove("dropBefore");
+        _pageDropLine?.Classes.Remove("dropAfter");
+        _pageDropLine = row;
+        row?.Classes.Add(after ? "dropAfter" : "dropBefore");
     }
 
     // --- Touches ---

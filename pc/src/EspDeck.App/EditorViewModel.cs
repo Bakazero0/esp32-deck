@@ -13,6 +13,7 @@ public sealed partial class PageItem(PageDef page, int depth) : ObservableObject
 {
     public PageDef Page => page;
     public string Name => page.Name.Length == 0 ? "(sans nom)" : page.Name;
+    public int Depth => depth;
     public Avalonia.Thickness Indent => new(depth * 18, 0, 0, 0);
     public bool IsChild => depth > 0;
 
@@ -307,6 +308,27 @@ public sealed partial class EditorViewModel : ObservableObject
     private void MovePage(int offset)
     {
         _work.MovePage(_page, offset);
+        Rebuild();
+        Touch();
+    }
+
+    /// <summary>Ligne près de laquelle la page glissée se poserait, ou null si elle ne peut pas aller là.</summary>
+    public PageItem? DropAnchor(PageItem dragged, PageItem over) =>
+        _work.DropAnchor(dragged.Page, over.Page) is { } anchor ? Pages.FirstOrDefault(p => p.Page == anchor) : null;
+
+    /// <summary>Dernière ligne occupée par une page et ses sous-pages : c'est sous elle qu'arrive une page posée après.</summary>
+    public PageItem LastRowOf(PageItem item)
+    {
+        int i = Pages.IndexOf(item);
+        while (i + 1 < Pages.Count && Pages[i + 1].Depth > item.Depth) i++;
+        return Pages[i];
+    }
+
+    /// <summary>Glisser-déposer dans la liste : la page se place avant ou après la ligne visée.</summary>
+    public void DropPage(PageItem dragged, PageItem anchor, bool after)
+    {
+        if (!_work.MovePageNear(dragged.Page, anchor.Page, after)) return;
+        _page = dragged.Page;
         Rebuild();
         Touch();
     }
