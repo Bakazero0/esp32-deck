@@ -69,6 +69,9 @@ public static class BuiltinIcons
         ["previous"] = p => p.Path("M19 20L9 12l10-8zM5 19V5"),
         ["home"] = p => p.Path("M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"),
         ["plus"] = p => p.Path("M12 5v14M5 12h14"),
+        ["bolt"] = p => p.Path("M13 2L3 14h9l-1 8 10-12h-9l1-8z"),
+        ["timer"] = p => p.Circle(12, 13, 8).Path("M12 9v4l2.5 2.5M9 2h6M12 2v3M19 6l1.5-1.5"),
+        ["reset"] = p => p.Path("M3 12a9 9 0 1 0 2.64-6.36L3 8.3M3 3v5.3h5.3"),
     };
 
     public static IReadOnlyCollection<string> Names => Icons.Keys;

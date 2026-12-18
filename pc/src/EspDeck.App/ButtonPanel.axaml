@@ -79,61 +79,20 @@
 
         <StackPanel Spacing="8">
           <TextBlock Text="ACTION" Classes="section" />
-          <ComboBox x:Name="KindBox" ItemsSource="{x:Static app:TileViewModel.Kinds}" SelectedItem="{Binding SelectedKind}"
-                    DisplayMemberBinding="{Binding Text, DataType=app:KindOption}" HorizontalAlignment="Stretch" />
+          <app:ActionEditor x:Name="MainAction" DataContext="{Binding Action}" />
+        </StackPanel>
 
-          <StackPanel Spacing="8" IsVisible="{Binding IsHotkey}">
-            <Grid ColumnDefinitions="*,8,Auto">
-              <TextBox x:Name="KeysBox" Text="{Binding Keys}" PlaceholderText="Ctrl+Shift+M" />
-              <ToggleButton x:Name="CaptureButton" Grid.Column="2" Content="Capturer" CornerRadius="7" />
-            </Grid>
-            <TextBlock Classes="muted" IsVisible="{Binding !#CaptureButton.IsChecked}"
-                       Text="« Capturer », puis faites le raccourci au clavier. Ceux que Windows intercepte (Win+D…) se saisissent à la main." />
-            <TextBlock x:Name="CaptureHint" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap"
-                       IsVisible="{Binding #CaptureButton.IsChecked}" Text="Appuyez sur le raccourci…" />
-          </StackPanel>
-
-          <ComboBox x:Name="MediaBox" ItemsSource="{x:Static app:TileViewModel.MediaCommands}" SelectedItem="{Binding Media}" IsVisible="{Binding IsMedia}"
-                    DisplayMemberBinding="{Binding Text, DataType=app:MediaOption}" HorizontalAlignment="Stretch" />
-
-          <StackPanel Spacing="8" IsVisible="{Binding IsLaunch}">
-            <TextBox Text="{Binding ProgramPath}" PlaceholderText="Programme, fichier ou dossier" ToolTip.Tip="{Binding ProgramPath}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button x:Name="AppsButton" Content="Applications…" Click="OnPickApp" ToolTip.Tip="Applications installées, y compris celles du Microsoft Store" />
-              <Button Content="Parcourir…" Click="OnBrowseProgram" ToolTip.Tip="Choisir un fichier sur le disque" />
-            </StackPanel>
-            <TextBox Text="{Binding ProgramArguments}" PlaceholderText="Arguments (facultatif)" />
-            <CheckBox IsChecked="{Binding FocusIfRunning}">
-              <TextBlock Text="S'il est déjà ouvert, afficher sa fenêtre" TextWrapping="Wrap" />
-            </CheckBox>
-          </StackPanel>
-
-          <TextBox Text="{Binding Url}" PlaceholderText="https://…" IsVisible="{Binding IsUrl}" />
-
-          <StackPanel Spacing="8" IsVisible="{Binding IsObs}">
-            <ComboBox x:Name="ObsCommandBox" ItemsSource="{x:Static app:TileViewModel.ObsCommands}" SelectedItem="{Binding ObsCommandChoice}"
-                      DisplayMemberBinding="{Binding Text, DataType=app:ObsOption}" HorizontalAlignment="Stretch" />
-            <ComboBox x:Name="ObsTargetBox" ItemsSource="{Binding ObsTargets}" SelectedItem="{Binding ObsTarget}" IsVisible="{Binding NeedsObsTarget}"
-                      PlaceholderText="{Binding ObsTargetPrompt}" HorizontalAlignment="Stretch" />
-            <TextBlock Classes="muted" IsVisible="{Binding ObsOffline}"
-                       Text="OBS n'est pas connecté : ouvrez-le pour voir ses scènes et ses sources à jour (« Régler… » à gauche)." />
-          </StackPanel>
-
-          <StackPanel Spacing="8" IsVisible="{Binding IsFolder}">
-            <ComboBox x:Name="NavBox" ItemsSource="{Binding NavTargets}" SelectedItem="{Binding NavTarget}" PlaceholderText="Page à ouvrir"
-                      DisplayMemberBinding="{Binding Name, DataType=app:PageItem}" HorizontalAlignment="Stretch" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Ouvrir" Click="OnOpenNavTarget" IsEnabled="{Binding HasNavTarget}" />
-              <Button Content="Nouvelle sous-page" Command="{Binding Editor.AddChildPageCommand}" />
-            </StackPanel>
-          </StackPanel>
-
-          <TextBlock Classes="error" Text="{Binding ActionError}" IsVisible="{Binding HasActionError}" />
+        <StackPanel Spacing="8" IsVisible="{Binding !IsFolder}">
+          <TextBlock Text="APPUI LONG" Classes="section" />
+          <app:ActionEditor x:Name="LongAction" DataContext="{Binding LongPress}" />
+          <TextBlock Classes="muted" TextWrapping="Wrap" Text="Gardez le doigt sur la touche une demi-seconde pour la déclencher." />
         </StackPanel>
 
         <StackPanel Spacing="8">
           <Button Content="Tester la touche" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   IsVisible="{Binding !IsFolder}" IsEnabled="{Binding CanTest}" Click="OnTest" />
+          <Button x:Name="TestLongButton" Content="Tester l'appui long" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  IsVisible="{Binding CanTestLong}" Click="OnTestLong" />
           <Button Classes="danger" Content="Supprimer la touche" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                   Command="{Binding Editor.RemoveButtonCommand}" />
         </StackPanel>

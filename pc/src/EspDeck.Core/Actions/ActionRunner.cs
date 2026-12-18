@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Timers;
 
 namespace EspDeck.Core.Actions;
 
@@ -26,7 +27,8 @@ public interface IObsController
 }
 
 /// <summary>Exécute les actions des touches.</summary>
-public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator windows, IObsController? obs = null)
+public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator windows, IObsController? obs = null,
+                                         CountdownTimer? timer = null)
 {
     /// <summary>Ajoute "https://" aux adresses saisies sans protocole ("google.com").</summary>
     public static string CompleteUrl(string url)
@@ -66,6 +68,27 @@ public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator
                 break;
             case ObsAction a when obs is not null:
                 await obs.RunAsync(a);
+                break;
+            case TimerAction a when timer is not null:
+                timer.Run(a);
+                break;
+            case DelayAction a:
+                await Task.Delay(Math.Clamp(a.Milliseconds, 0, DelayAction.MaxMilliseconds));
+                break;
+            case MultiAction a:
+                for (int i = 0; i < a.Steps.Count; i++)
+                {
+                    if (a.Steps[i] is MultiAction) throw new NotSupportedException("multi-action dans une multi-action");
+                    try
+                    {
+                        await RunAsync(a.Steps[i]);
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // On s'arrête : la suite dépend souvent de ce qui précède (scène, puis direct…)
+                        throw new InvalidOperationException($"étape {i + 1} : {e.Message}", e);
+                    }
+                }
                 break;
             default:
                 throw new NotSupportedException($"action non prise en charge : {action.GetType().Name}");

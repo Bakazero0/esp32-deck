@@ -50,6 +50,13 @@ public sealed class ButtonDef
     public string? Nav { get; set; }
 
     public DeckAction? Action { get; set; }
+
+    /// <summary>Action de l'appui long ; sans elle, un appui long fait l'action normale.</summary>
+    public DeckAction? LongAction { get; set; }
+
+    /// <summary>Toutes les actions simples de la touche, y compris les étapes des multi-actions.</summary>
+    public IEnumerable<DeckAction> AllActions() =>
+        new[] { Action, LongAction }.OfType<DeckAction>().SelectMany(a => a is MultiAction m ? m.Steps : [a]);
 }
 
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
@@ -58,7 +65,27 @@ public sealed class ButtonDef
 [JsonDerivedType(typeof(LaunchAction), "launch")]
 [JsonDerivedType(typeof(OpenUrlAction), "url")]
 [JsonDerivedType(typeof(ObsAction), "obs")]
+[JsonDerivedType(typeof(MultiAction), "multi")]
+[JsonDerivedType(typeof(DelayAction), "delay")]
+[JsonDerivedType(typeof(TimerAction), "timer")]
 public abstract record DeckAction;
+
+/// <summary>Plusieurs actions à la suite, dans l'ordre ; les pauses sont des <see cref="DelayAction"/>.</summary>
+public sealed record MultiAction(IReadOnlyList<DeckAction> Steps) : DeckAction
+{
+    public const int MaxSteps = 20;
+
+    // L'égalité par défaut compare la liste par référence : on compare son contenu
+    public bool Equals(MultiAction? other) => other is not null && Steps.SequenceEqual(other.Steps);
+
+    public override int GetHashCode() => Steps.Count;
+}
+
+/// <summary>Pause entre deux étapes d'une multi-action.</summary>
+public sealed record DelayAction(int Milliseconds) : DeckAction
+{
+    public const int MaxMilliseconds = 60_000;
+}
 
 /// <summary>Raccourci clavier, ex. "Ctrl+Shift+M".</summary>
 public sealed record HotkeyAction(string Keys) : DeckAction;
@@ -82,4 +109,14 @@ public enum ObsCommand { Scene, Record, RecordPause, Stream, Mute, VirtualCam }
 public sealed record ObsAction(ObsCommand Command, string? Target = null) : DeckAction
 {
     [JsonIgnore] public bool NeedsTarget => Command is ObsCommand.Scene or ObsCommand.Mute;
+}
+
+public enum TimerCommand { Add, Subtract, Set, StartPause, Reset }
+
+/// <summary>Commande du minuteur affiché dans OBS. <paramref name="Minutes"/> : pour ajouter, retirer ou régler.</summary>
+public sealed record TimerAction(TimerCommand Command, int Minutes = 0) : DeckAction
+{
+    public const int MaxMinutes = 600;
+
+    [JsonIgnore] public bool NeedsMinutes => Command is TimerCommand.Add or TimerCommand.Subtract or TimerCommand.Set;
 }

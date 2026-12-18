@@ -4,6 +4,7 @@ using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
 using EspDeck.Core.Protocol;
 using EspDeck.Core.Sync;
+using EspDeck.Core.Timers;
 
 namespace EspDeck.Core;
 
@@ -21,7 +22,7 @@ public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? 
 /// </summary>
 /// <param name="stats">Valeurs de la page de statistiques, recalculées à chaque tour de boucle.</param>
 public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null,
-    Func<IReadOnlyDictionary<string, StatItem>>? stats = null) : IAsyncDisposable
+    Func<IReadOnlyDictionary<string, StatItem>>? stats = null, Func<TimerState>? timerState = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
@@ -311,8 +312,8 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     /// <summary>Envoie les retours d'état qui ont changé.</summary>
     private async Task SendLooksAsync(DeckClient client, CancellationToken ct)
     {
-        if (obsState is null) return;
-        var looks = ButtonLooks.Compute(currentProfile(), obsState(), DateTime.UtcNow);
+        if (obsState is null && timerState is null) return;
+        var looks = ButtonLooks.Compute(currentProfile(), obsState?.Invoke() ?? new ObsState(), DateTime.UtcNow, timerState?.Invoke());
         foreach (var id in _sentLooks.Keys.Except(looks.Keys).ToList())
         {
             await client.SetStateAsync(new ButtonState(id, Clear: true), ct);
@@ -344,7 +345,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         {
             case FrameType.Button:
                 var button = DeckClient.FromJson<ButtonEvent>(frame.Payload);
-                if (button is { Ev: "click" }) RunButton(button);
+                if (button is { Ev: "click" or "long" }) RunButton(button);
                 break;
             case FrameType.Page:
                 WriteLog($"Page : {DeckClient.Text(frame.Payload)}");
@@ -355,25 +356,34 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         }
     }
 
+    /// <summary>
+    /// Action à faire pour un événement de l'appareil ("click" ou "long"). Un appui long sans action à lui
+    /// fait l'action normale : un appui un peu lent marche quand même.
+    /// </summary>
+    public static (DeckAction? Action, bool IsLong) ActionFor(ButtonDef button, string ev) =>
+        ev == "long" && button.LongAction is not null ? (button.LongAction, true) : (button.Action, false);
+
     private void RunButton(ButtonEvent e)
     {
         var button = currentProfile().FindButton(e.Page, e.Btn);
-        if (button?.Action is null)
+        var (action, isLong) = button is null ? (null, false) : ActionFor(button, e.Ev);
+        if (button is null || action is null)
         {
             WriteLog($"Touche « {button?.Label ?? e.Btn} » : aucune action");
             return;
         }
+        var name = isLong ? $"« {button.Label} » (appui long)" : $"« {button.Label} »";
         // Hors du thread de lecture : une action lente ne bloque pas la liaison
         Task.Run(async () =>
         {
             try
             {
-                await actions.RunAsync(button.Action);
-                WriteLog($"Touche « {button.Label} »");
+                await actions.RunAsync(action);
+                WriteLog($"Touche {name}");
             }
             catch (Exception ex)
             {
-                WriteLog($"Touche « {button.Label} » : échec ({ex.Message})");
+                WriteLog($"Touche {name} : échec ({ex.Message})");
             }
         });
     }

@@ -11,46 +11,16 @@ namespace EspDeck.App;
 /// <summary>Réglages de la touche sélectionnée.</summary>
 public partial class ButtonPanel : UserControl
 {
-    private const string CapturePrompt = "Appuyez sur le raccourci…";
-
     public static readonly IValueConverter ToBrush =
         new FuncValueConverter<string?, IBrush?>(c => c is null ? null : new SolidColorBrush(Color.Parse(c)));
 
     private static readonly FilePickerFileType Images =
         new("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif", "*.ico"], MimeTypes = ["image/*"] };
 
-    private static readonly FilePickerFileType Programs = new("Programmes") { Patterns = ["*.exe", "*.bat", "*.cmd", "*.lnk"] };
-
     private MainViewModel? ViewModel => DataContext as MainViewModel;
     private TileViewModel? Tile => ViewModel?.Editor?.SelectedTile;
 
-    public ButtonPanel()
-    {
-        InitializeComponent();
-        DataContextChanged += (_, _) => AppsButton.IsVisible = ViewModel?.Apps is not null;
-        // En descendant, pour que Tab, Espace ou Entrée soient capturés aussi
-        CaptureButton.AddHandler(KeyDownEvent, OnCaptureKeyDown, RoutingStrategies.Tunnel);
-        CaptureButton.LostFocus += (_, _) => CaptureButton.IsChecked = false;
-        CaptureButton.IsCheckedChanged += (_, _) => CaptureHint.Text = CapturePrompt;
-    }
-
-    private void OnCaptureKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (CaptureButton.IsChecked != true || Tile is not { } tile) return;
-        e.Handled = true;
-        if (HotkeyCapture.IsModifier(e.Key))
-        {
-            CaptureHint.Text = HotkeyCapture.Prefix(e.KeyModifiers) + "…";
-            return;
-        }
-        if (HotkeyCapture.ToText(e.Key, e.KeyModifiers) is not { } keys)
-        {
-            CaptureHint.Text = "Cette touche n'est pas prise en charge, essayez-en une autre.";
-            return;
-        }
-        tile.Keys = keys;
-        CaptureButton.IsChecked = false;
-    }
+    public ButtonPanel() => InitializeComponent();
 
     private void OnPickIcon(object? sender, RoutedEventArgs e)
     {
@@ -74,24 +44,9 @@ public partial class ButtonPanel : UserControl
         if (Tile is { } tile && await PickFileAsync("Choisir une image", Images) is { } path) ViewModel?.ImportIcon(tile, path);
     }
 
-    private async void OnPickApp(object? sender, RoutedEventArgs e)
-    {
-        if (Tile is not { } tile || ViewModel is not { Apps: { } catalog } vm || TopLevel.GetTopLevel(this) is not Window owner) return;
-        if (await new AppPicker(catalog).ShowDialog<InstalledApp?>(owner) is { } app) await vm.UseAppAsync(tile, app);
-    }
-
-    private async void OnBrowseProgram(object? sender, RoutedEventArgs e)
-    {
-        if (Tile is { } tile && await PickFileAsync("Choisir un programme", Programs, FilePickerFileTypes.All) is { } path)
-            tile.SetProgram(path);
-    }
-
-    private void OnOpenNavTarget(object? sender, RoutedEventArgs e)
-    {
-        if (Tile is { NavTarget: { } page } tile) tile.Editor.ShowPage(page.Page);
-    }
-
     private void OnTest(object? sender, RoutedEventArgs e) => ViewModel?.TestButtonCommand.Execute(null);
+
+    private void OnTestLong(object? sender, RoutedEventArgs e) => ViewModel?.TestLongPressCommand.Execute(null);
 
     private async Task<string?> PickFileAsync(string title, params FilePickerFileType[] types)
     {

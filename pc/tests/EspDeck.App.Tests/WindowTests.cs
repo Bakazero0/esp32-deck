@@ -64,6 +64,10 @@ public sealed class WindowTests : IDisposable
     private static T Named<T>(Window window, string name) where T : Control =>
         window.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
 
+    /// <summary>Contrôle de l'éditeur de l'appui normal (celui de l'appui long porte les mêmes noms).</summary>
+    private static T InMain<T>(Window window, string name) where T : Control =>
+        Named<ActionEditor>(window, "MainAction").GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+
     private static void Click(Window window, Visual target)
     {
         var point = CenterOf(target, window);
@@ -83,7 +87,7 @@ public sealed class WindowTests : IDisposable
             var tile = vm.Editor!.SelectedTile!;
             Assert.Equal(pos, tile.Pos);
             Assert.Equal(tile.Label, Named<TextBox>(window, "LabelBox").Text);
-            Assert.Same(tile.SelectedKind, Named<ComboBox>(window, "KindBox").SelectedItem);
+            Assert.Same(tile.SelectedKind, InMain<ComboBox>(window, "KindBox").SelectedItem);
             if (pos is 3 or 6 or 7 or 11) Shot(window, $"2-touche-{pos}");
         }
         foreach (var page in vm.Editor!.Pages.ToList())
@@ -117,6 +121,26 @@ public sealed class WindowTests : IDisposable
     }, CancellationToken.None);
 
     [Fact]
+    public Task MultiAction_ShowsItsSteps() => Run((window, vm) =>
+    {
+        Click(window, Tile(window, 0));
+        var slot = vm.Editor!.SelectedTile!.Action!;
+        slot.SelectedKind = ActionSlot.MainKinds.Single(k => k.Kind == ActionKind.Multi);
+        slot.AddStep();
+        slot.Steps[0].Keys = "Ctrl+F1";
+        slot.AddStep(ActionKind.Delay);
+        slot.AddStep();
+        slot.Steps[2].SelectedKind = ActionSlot.StepKinds.Single(k => k.Kind == ActionKind.Obs);
+        vm.Editor.SelectedTile.LongPress!.SelectedKind = ActionSlot.LongKinds.Single(k => k.Kind == ActionKind.Media);
+        Settle();
+        Shot(window, "18-multi-action");
+
+        var editors = Named<ActionEditor>(window, "MainAction").GetVisualDescendants().OfType<ActionEditor>().ToList();
+        Assert.Equal(3, editors.Count);
+        Assert.True(Named<Button>(window, "TestLongButton").IsVisible);
+    });
+
+    [Fact]
     public Task UsbProblems_ShowAdvice() => Run((window, vm) =>
     {
         Assert.False(Named<StackPanel>(window, "MissingDriver").IsVisible);
@@ -130,6 +154,26 @@ public sealed class WindowTests : IDisposable
         vm.IsBadConnection = true;
         Shot(window, "17-cable");
         Assert.True(Named<TextBlock>(window, "BadConnection").IsVisible);
+    });
+
+    [Fact]
+    public Task TimerWindow_ShowsTheFileAndAppliesTheFormat() => Run((window, vm) =>
+    {
+        var dialog = new TimerWindow { DataContext = vm };
+        dialog.Show();
+        vm.RunTimer(EspDeck.Core.Profiles.TimerCommand.Add, 15);
+        Settle();
+        Assert.Equal(vm.TimerFilePath, Named<TextBox>(dialog, "FilePath").Text);
+        Assert.StartsWith("00:1", Named<TextBlock>(dialog, "Current").Text);
+
+        Named<TextBox>(dialog, "FormatBox").Text = "mm:ss";
+        Settle();
+        Assert.Equal("mm:ss", vm.Timer.Settings.Format);
+        Assert.EndsWith("65:30", Named<TextBlock>(dialog, "Preview").Text);
+        Assert.StartsWith("1", File.ReadAllText(vm.TimerFilePath)); // 15:00 ou 14:59
+        Shot(dialog, "19-minuteur");
+        Assert.StartsWith("En cours", vm.TimerStatus);
+        dialog.Close();
     });
 
     [Fact]
@@ -208,12 +252,12 @@ public sealed class WindowTests : IDisposable
     public Task CapturingHotkey_FillsKeys() => Run((window, vm) =>
     {
         Click(window, Tile(window, 0));
-        Click(window, Named<Avalonia.Controls.Primitives.ToggleButton>(window, "CaptureButton"));
+        Click(window, InMain<Avalonia.Controls.Primitives.ToggleButton>(window, "CaptureButton"));
         window.KeyPress(Key.LeftCtrl, RawInputModifiers.Control, PhysicalKey.ControlLeft, null);
         window.KeyPress(Key.Space, RawInputModifiers.Control | RawInputModifiers.Alt, PhysicalKey.Space, " ");
         Settle();
         Assert.Equal("Ctrl+Alt+Space", vm.Editor!.Tiles[0].Keys);
-        Assert.False(Named<Avalonia.Controls.Primitives.ToggleButton>(window, "CaptureButton").IsChecked);
+        Assert.False(InMain<Avalonia.Controls.Primitives.ToggleButton>(window, "CaptureButton").IsChecked);
     });
 
     [Fact]
@@ -229,10 +273,10 @@ public sealed class WindowTests : IDisposable
 
         var tile = vm.Editor.SelectedTile!;
         Assert.True(tile.IsFolder);
-        Assert.Same(tile.NavTarget, Named<ComboBox>(window, "NavBox").SelectedItem);
+        Assert.Same(tile.NavTarget, InMain<ComboBox>(window, "NavBox").SelectedItem);
         tile.Label = "Son";
         Settle();
-        Assert.Contains(Named<ComboBox>(window, "NavBox").GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Son");
+        Assert.Contains(InMain<ComboBox>(window, "NavBox").GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Son");
         Shot(window, "5-dossier");
 
         // Choix d'un autre type puis retour : la liste des pages ne doit pas imposer de valeur
@@ -244,7 +288,7 @@ public sealed class WindowTests : IDisposable
         vm.Editor.AddChildPageCommand.Execute(null);
         Settle();
         Assert.NotNull(vm.Editor.SelectedTile!.NavTarget);
-        Assert.Same(vm.Editor.SelectedTile!.NavTarget, Named<ComboBox>(window, "NavBox").SelectedItem);
+        Assert.Same(vm.Editor.SelectedTile!.NavTarget, InMain<ComboBox>(window, "NavBox").SelectedItem);
 
         vm.Editor.ShowPage(vm.Editor.SelectedTile!.Def!.Nav);
         Shot(window, "6-sous-page");
@@ -343,7 +387,7 @@ public sealed class WindowTests : IDisposable
         vm.Editor.AddToFreeSlot(Library.Groups.Single(g => g.Name == "OBS").Items[0]);
         Settle();
         var tile = vm.Editor.SelectedTile!;
-        var box = Named<ComboBox>(window, "ObsTargetBox");
+        var box = InMain<ComboBox>(window, "ObsTargetBox");
         Assert.Equal(2, box.ItemCount);
         Assert.NotNull(tile.ActionError);
 
@@ -362,7 +406,7 @@ public sealed class WindowTests : IDisposable
         Assert.Equal("Discussion", tile.ObsTarget);
         Assert.Contains("n'existe pas", tile.ActionError);
 
-        Named<ComboBox>(window, "ObsCommandBox").SelectedItem = TileViewModel.ObsCommands.Single(o => o.Command == ObsCommand.Mute);
+        InMain<ComboBox>(window, "ObsCommandBox").SelectedItem = ActionSlot.ObsCommands.Single(o => o.Command == ObsCommand.Mute);
         Settle();
         Assert.Null(tile.ObsTarget);
         Assert.Equal(["Micro", "Bureau"], tile.ObsTargets);

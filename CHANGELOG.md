@@ -2,6 +2,17 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.7.0
+
+### Logiciel
+
+- Plusieurs actions sur une seule touche (« Plusieurs actions à la suite ») : raccourcis, programmes, commandes OBS… dans l'ordre, avec des attentes entre deux si besoin. Si une étape échoue, la suite n'est pas faite et le journal dit laquelle.
+- Appui long : une deuxième action sur chaque touche, en gardant le doigt une demi-seconde. Sans action d'appui long, un appui un peu lent fait l'action normale (avant, il ne faisait rien).
+- Exporter et importer un profil (menu « ••• » à côté du nom du profil) : un fichier .espdeck avec les pages, les touches et leurs images, à donner à quelqu'un ou à remettre sur un autre ordinateur. Le mot de passe OBS et la liaison Twitch n'en font pas partie. À l'import, l'ancien profil est gardé, et l'application signale les touches dont le programme n'est pas installé au même endroit.
+- Minuteur pour OBS : des touches pour ajouter 5, 10, 15 ou 30 minutes (ou une autre durée), en retirer, régler une durée précise, démarrer ou mettre en pause, remettre à zéro. Le temps est écrit dans un fichier texte à afficher dans OBS (source « Texte (GDI+) », lecture depuis un fichier), au format de votre choix (hh:mm:ss, mm:ss…), avec un texte facultatif quand il est écoulé. La touche « Démarrer ou mettre en pause » montre le temps restant. Réglages : « Minuteur » à gauche de la fenêtre.
+
+Le firmware reste en version 0.5.1.
+
 ## 0.6.1
 
 ### Logiciel

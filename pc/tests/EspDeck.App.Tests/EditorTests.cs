@@ -89,6 +89,79 @@ public class EditorTests
     }
 
     [Fact]
+    public void MultiAction_StepsCanBeAddedMovedAndRemoved()
+    {
+        var editor = NewEditor();
+        var tile = editor.Tiles[0];
+        var slot = tile.Action!;
+        slot.SelectedKind = ActionSlot.MainKinds.Single(k => k.Kind == ActionKind.Multi);
+        Assert.Equal("Ajoutez au moins une étape.", tile.ActionError);
+
+        slot.AddStep();
+        slot.AddStep(ActionKind.Delay);
+        slot.AddStep();
+        Assert.Equal(3, slot.Steps.Count);
+        Assert.Equal("Étape 1 : capturez ou saisissez un raccourci.", tile.ActionError);
+
+        slot.Steps[0].Keys = "Ctrl+F1";
+        slot.Steps[2].SelectedKind = ActionSlot.StepKinds.Single(k => k.Kind == ActionKind.Media);
+        slot.Steps[1].DelaySeconds = 1.5m;
+        Assert.Null(tile.ActionError);
+        Assert.True(tile.CanTest);
+
+        slot.MoveStep(slot.Steps[2], -1);
+        var steps = ((MultiAction)tile.Def!.Action!).Steps;
+        Assert.Equal([new HotkeyAction("Ctrl+F1"), new MediaAction(MediaCommand.PlayPause), new DelayAction(1500)], steps);
+        Assert.Equal("Étape 3", slot.Steps[2].StepTitle);
+
+        slot.RemoveStep(slot.Steps[0]);
+        Assert.Equal([new MediaAction(MediaCommand.PlayPause), new DelayAction(1500)], ((MultiAction)tile.Def.Action!).Steps);
+        Assert.True(editor.IsDirty);
+        Assert.DoesNotContain(ActionSlot.StepKinds, k => k.Kind is ActionKind.Multi or ActionKind.Folder);
+    }
+
+    [Fact]
+    public void LongPress_IsOptional_AndChecked()
+    {
+        var editor = NewEditor();
+        var tile = editor.Tiles[0];
+        Assert.Equal(ActionKind.None, tile.LongPress!.Kind);
+        Assert.False(tile.CanTestLong);
+
+        tile.LongPress.SelectedKind = ActionSlot.LongKinds.Single(k => k.Kind == ActionKind.Url);
+        Assert.Equal("Appui long : saisissez une adresse.", tile.ActionError);
+
+        tile.LongPress.Url = "twitch.tv";
+        Assert.Null(tile.ActionError);
+        Assert.True(tile.CanTestLong);
+        Assert.Equal(new OpenUrlAction("twitch.tv"), tile.Def!.LongAction);
+        Assert.Equal(new OpenUrlAction("twitch.tv"), editor.Snapshot().Pages[0].Buttons.Single(b => b.Id == tile.Def.Id).LongAction);
+    }
+
+    [Fact]
+    public void Timer_LibraryItemsAndLabels()
+    {
+        var editor = NewEditor();
+        var items = Library.Groups.Single(g => g.Name == "Minuteur").Items;
+        Assert.Contains(items, i => i.Action == new TimerAction(TimerCommand.Set, 5) && i.Label == "5 min");
+        Assert.Equal([5, 10, 15, 30], items.Select(i => i.Action).OfType<TimerAction>()
+                                           .Where(a => a.Command == TimerCommand.Add).Select(a => a.Minutes));
+
+        editor.Place(items.Single(i => i.Label == "+5 min"), 11);
+        var tile = editor.Tiles[11];
+        Assert.True(tile.Action!.IsTimer);
+        Assert.True(tile.Action.NeedsTimerMinutes);
+
+        // Le libellé suit tant qu'il n'a pas été changé à la main
+        tile.Action.TimerMinutes = 30;
+        Assert.Equal("+30 min", tile.Label);
+        tile.Action.TimerCommandChoice = ActionSlot.TimerCommands.Single(o => o.Command == TimerCommand.StartPause);
+        Assert.Equal("Minuteur", tile.Label);
+        Assert.False(tile.Action.NeedsTimerMinutes);
+        Assert.Null(tile.ActionError);
+    }
+
+    [Fact]
     public void MoveTile_Swaps()
     {
         var editor = NewEditor();

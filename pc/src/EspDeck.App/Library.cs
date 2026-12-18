@@ -20,6 +20,7 @@ public static class Library
             new("Raccourci clavier", "builtin:keyboard", "Raccourci", new HotkeyAction("")),
             new("Lancer un programme", "builtin:launch", "Programme", new LaunchAction("", FocusIfRunning: true)),
             new("Ouvrir une adresse", "builtin:globe", "Site web", new OpenUrlAction("")),
+            new("Plusieurs actions", "builtin:bolt", "Macro", new MultiAction([])),
         ]),
         new("Multimédia",
         [
@@ -39,11 +40,27 @@ public static class Library
             Obs("Direct", "live", "Live", ObsCommand.Stream),
             Obs("Caméra virtuelle", "camera", "Caméra", ObsCommand.VirtualCam),
         ]),
+        new("Minuteur",
+        [
+            Timer("Démarrer / pause", "timer", TimerCommand.StartPause),
+            Timer("Ajouter 5 min", "plus", TimerCommand.Add, 5),
+            Timer("Ajouter 10 min", "plus", TimerCommand.Add, 10),
+            Timer("Ajouter 15 min", "plus", TimerCommand.Add, 15),
+            Timer("Ajouter 30 min", "plus", TimerCommand.Add, 30),
+            Timer("Régler à 5 min", "timer", TimerCommand.Set, 5),
+            Timer("Remettre à zéro", "reset", TimerCommand.Reset),
+        ]),
         new("Navigation", [new("Dossier", "builtin:folder", ProfileEditing.DefaultFolderName, null, IsFolder: true)]),
     ];
 
     private static LibraryItem Obs(string name, string icon, string label, ObsCommand command) =>
         new(name, "builtin:" + icon, label, new ObsAction(command));
+
+    private static LibraryItem Timer(string name, string icon, TimerCommand command, int minutes = 0)
+    {
+        var action = new TimerAction(command, minutes);
+        return new(name, "builtin:" + icon, ActionSlot.TimerLabel(action), action);
+    }
 
     private static LibraryItem Media(string name, string icon, string label, MediaCommand command) =>
         new(name, "builtin:" + icon, label, new MediaAction(command));

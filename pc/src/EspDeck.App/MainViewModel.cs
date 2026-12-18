@@ -13,6 +13,7 @@ using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
 using EspDeck.Core.Protocol;
 using EspDeck.Core.Sync;
+using EspDeck.Core.Timers;
 using EspDeck.Core.Twitch;
 using EspDeck.Core.Updates;
 
@@ -35,6 +36,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly DeckService _deck;
     private readonly TwitchService _twitch;
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _countdownTick = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly TimerFile _timerFile;
     private readonly CancellationTokenSource _cts = new();
     private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
 
@@ -79,8 +82,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _store = store ?? new ProfileStore();
         _settings = new SettingsStore(_store.Folder);
         ObsSettings = _settings.LoadObs();
-        _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs);
-        _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats);
+        Timer.Settings = _settings.LoadTimer();
+        _timerFile = new TimerFile(Timer, Path.Combine(_store.Folder, "minuteur.txt"));
+        _countdownTick.Tick += (_, _) => ShowTimer();
+        _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs, Timer);
+        _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats, () => Timer.State);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         var twitchHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
@@ -105,6 +111,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _obs.Configure(ObsSettings);
         _twitch.Start();
         _statsTimer.Start();
+        _countdownTick.Start();
+        ShowTimer();
         if (Editor is not null) _deck.Start();
         _ = Updates.RunAsync(_cts.Token);
     }
@@ -163,6 +171,51 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _ => ("Non configuré", OfflineBrush),
         };
         Editor?.ShowObs(state);
+    }
+
+    // --- Minuteur ---
+
+    public CountdownTimer Timer { get; } = new();
+
+    /// <summary>Fichier à choisir dans la source texte d'OBS.</summary>
+    public string TimerFilePath => _timerFile.Path;
+
+    [ObservableProperty] private string _timerText = "";
+    [ObservableProperty] private string _timerStatus = "Arrêté";
+    [ObservableProperty] private IBrush _timerBrush = OfflineBrush;
+
+    public void ApplyTimerSettings(TimerSettings settings)
+    {
+        Timer.Settings = settings;
+        ShowTimer();
+        try
+        {
+            _settings.SaveTimer(settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Réglages du minuteur non enregistrés : {e.Message}");
+        }
+    }
+
+    /// <summary>Commande lancée depuis la fenêtre du minuteur.</summary>
+    public void RunTimer(TimerCommand command, int minutes = 0)
+    {
+        Timer.Run(new TimerAction(command, minutes));
+        ShowTimer();
+    }
+
+    private void ShowTimer()
+    {
+        TimerText = _timerFile.Update();
+        var state = Timer.State;
+        (TimerStatus, TimerBrush) = state switch
+        {
+            { Running: true } => ($"En cours · {TimerText}", BusyBrush),
+            { Finished: true } => ($"Terminé · {TimerText}", ErrorBrush),
+            { IsIdle: false } => ($"En pause · {TimerText}", OfflineBrush),
+            _ => ("Arrêté", OfflineBrush),
+        };
     }
 
     // --- Twitch ---
@@ -225,6 +278,46 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ReloadProfile();
     }
 
+    /// <summary>Exporte le profil tel qu'il est affiché, modifications en cours comprises.</summary>
+    public void ExportProfile(string path)
+    {
+        if (Editor is null) return;
+        try
+        {
+            int missing = ProfilePackage.Export(Editor.Snapshot(), path);
+            AddLog($"Profil exporté : {Path.GetFileName(path)}"
+                   + (missing > 0 ? $" ({missing} image(s) introuvable(s), touches laissées sans image)" : ""));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Export impossible : {e.Message}");
+        }
+    }
+
+    /// <summary>Remplace le profil par celui du fichier ; l'ancien est gardé à côté. Renvoie les touches à revoir, ou null en cas d'échec.</summary>
+    public IReadOnlyList<string>? ImportProfile(string path)
+    {
+        try
+        {
+            var report = ProfilePackage.Import(path, _store);
+            if (File.Exists(_store.ProfilePath))
+            {
+                var kept = Path.Combine(_store.Folder, $"profile-avant-import-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+                File.Copy(_store.ProfilePath, kept);
+                AddLog($"Ancien profil conservé : {kept}");
+            }
+            _store.Save(report.Profile);
+            ReloadProfile();
+            AddLog($"Profil importé : {Path.GetFileName(path)}");
+            return report.MissingPrograms;
+        }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Import impossible : {e.Message}");
+            return null;
+        }
+    }
+
     [RelayCommand]
     private void OpenDriverPage() => UsbHelp.OpenDriverPage();
 
@@ -262,10 +355,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     /// <summary>Exécute l'action de la touche sélectionnée, telle qu'elle est dans l'éditeur.</summary>
     [RelayCommand]
-    private async Task TestButton()
+    private Task TestButton() => TestAsync(longPress: false);
+
+    [RelayCommand]
+    private Task TestLongPress() => TestAsync(longPress: true);
+
+    private async Task TestAsync(bool longPress)
     {
-        if (Editor?.SelectedTile?.Def is not { Action: { } action } button) return;
-        if (action is HotkeyAction)
+        if (Editor?.SelectedTile?.Def is not { } button || (longPress ? button.LongAction : button.Action) is not { } action) return;
+        // Un raccourci part dans la fenêtre active : on laisse le temps d'aller sur la bonne
+        if (action is HotkeyAction || action is MultiAction m && m.Steps.Any(s => s is HotkeyAction))
         {
             AddLog($"Test : raccourci envoyé dans {HotkeyTestDelay} s, passez sur la fenêtre visée");
             await Task.Delay(TimeSpan.FromSeconds(HotkeyTestDelay));
@@ -297,7 +396,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public IAppCatalog? Apps { get; } = PlatformServices.CreateAppCatalog();
 
     /// <summary>Affecte une application installée à la touche, avec son icône.</summary>
-    public async Task UseAppAsync(TileViewModel tile, InstalledApp app)
+    public async Task UseAppAsync(ActionSlot slot, InstalledApp app)
     {
         string? iconPath = null;
         try
@@ -314,7 +413,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             AddLog($"Icône de {app.Name} non récupérée : {e.Message}");
         }
-        tile.SetApp(app, iconPath);
+        slot.SetApp(app, iconPath);
     }
 
     private bool LoadProfile()
@@ -369,6 +468,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         await _cts.CancelAsync();
         _statsTimer.Stop();
+        _countdownTick.Stop();
         await _deck.DisposeAsync();
         await _obs.DisposeAsync();
         await _twitch.DisposeAsync();

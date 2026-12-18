@@ -117,6 +117,8 @@
               <MenuFlyout>
                 <MenuItem Header="Ouvrir le dossier du profil" Command="{Binding OpenProfileFolderCommand}" />
                 <MenuItem Header="Relire le profil du disque" Click="OnReloadProfile" />
+                <MenuItem Header="Exporter le profil…" Click="OnExportProfile" />
+                <MenuItem Header="Importer un profil…" Click="OnImportProfile" />
                 <Separator />
                 <MenuItem Header="Lancer au démarrage de Windows" ToggleType="CheckBox" IsChecked="{Binding AutoStart, Mode=TwoWay}"
                           IsVisible="{Binding CanAutoStart}" />
@@ -239,6 +241,17 @@
                   <TextBlock Text="{Binding TwitchText}" Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <Button x:Name="TwitchButton" Grid.Column="1" Classes="flat" Content="Régler…" FontSize="12" Click="OnTwitchSettings" />
+              </Grid>
+
+              <Grid ColumnDefinitions="*,Auto" Margin="12,-4,0,-8">
+                <StackPanel VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Ellipse Width="8" Height="8" Fill="{Binding TimerBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="Minuteur" FontWeight="SemiBold" />
+                  </StackPanel>
+                  <TextBlock Text="{Binding TimerStatus}" Classes="muted" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Button x:Name="TimerButton" Grid.Column="1" Classes="flat" Content="Régler…" FontSize="12" Click="OnTimerSettings" />
               </Grid>
 
               <StackPanel Spacing="6">

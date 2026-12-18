@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EspDeck.Core.Obs;
+using EspDeck.Core.Timers;
 using EspDeck.Core.Twitch;
 
 namespace EspDeck.Core.Profiles;
@@ -20,7 +21,8 @@ public sealed class SettingsStore(string folder)
     // Les secrets (mot de passe, jetons) sont chiffrés ; les champs absents des anciens fichiers gardent leur valeur par défaut
     private sealed record Stored(
         bool ObsEnabled = false, string ObsHost = "127.0.0.1", int ObsPort = 4455, string ObsPassword = "",
-        string? TwitchAccess = null, string? TwitchRefresh = null, string? TwitchLastSub = null);
+        string? TwitchAccess = null, string? TwitchRefresh = null, string? TwitchLastSub = null,
+        string TimerFormat = TimerSettings.DefaultFormat, string TimerEndText = "", bool TimerAutoStart = true);
 
     /// <summary>Réglages par défaut si le fichier manque ou est illisible.</summary>
     public ObsSettings LoadObs()
@@ -56,6 +58,16 @@ public sealed class SettingsStore(string folder)
     {
         TwitchAccess = ProtectOrNull(t.AccessToken), TwitchRefresh = ProtectOrNull(t.RefreshToken), TwitchLastSub = t.LastSub,
     });
+
+    public TimerSettings LoadTimer()
+    {
+        var s = Read();
+        return new TimerSettings(string.IsNullOrWhiteSpace(s.TimerFormat) ? TimerSettings.DefaultFormat : s.TimerFormat,
+                                 s.TimerEndText ?? "", s.TimerAutoStart);
+    }
+
+    public void SaveTimer(TimerSettings t) =>
+        Update(s => s with { TimerFormat = t.Format, TimerEndText = t.EndText, TimerAutoStart = t.AutoStart });
 
     private Stored Read()
     {

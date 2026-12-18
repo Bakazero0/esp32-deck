@@ -1,24 +1,40 @@
 using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Timers;
 
 namespace EspDeck.Core.Sync;
 
 /// <summary>Apparence temporaire d'une touche selon l'état réel ("accent" : bleu, "alert" : rouge).</summary>
 public sealed record ButtonLook(string Style, string? Label = null, bool MutedIcon = false);
 
-/// <summary>Retours d'état : ce que l'appareil doit montrer selon l'état d'OBS.</summary>
+/// <summary>Retours d'état : ce que l'appareil doit montrer selon l'état d'OBS et du minuteur.</summary>
 public static class ButtonLooks
 {
-    public static Dictionary<string, ButtonLook> Compute(Profile profile, ObsState obs, DateTime now)
+    public static Dictionary<string, ButtonLook> Compute(Profile profile, ObsState obs, DateTime now, TimerState? timer = null)
     {
         var looks = new Dictionary<string, ButtonLook>();
-        if (!obs.IsConnected) return looks;
         foreach (var button in profile.Pages.SelectMany(p => p.Buttons))
-            if (button.Action is ObsAction action && Look(action, obs, now) is { } look)
-                looks[button.Id] = look;
+        {
+            var look = button.Action switch
+            {
+                ObsAction action when obs.IsConnected => Look(action, obs, now),
+                TimerAction { Command: TimerCommand.StartPause } when timer is not null => Look(timer),
+                _ => null,
+            };
+            if (look is not null) looks[button.Id] = look;
+        }
         return looks;
     }
+
+    /// <summary>La touche marche / pause montre le temps restant : rouge quand il défile, bleue en pause.</summary>
+    private static ButtonLook? Look(TimerState timer) => timer switch
+    {
+        { Running: true } => new("alert", Format(timer.Remaining)),
+        { Finished: true } => new("alert", Format(TimeSpan.Zero)),
+        { IsIdle: false } => new("accent", Format(timer.Remaining)),
+        _ => null,
+    };
 
     private static ButtonLook? Look(ObsAction action, ObsState obs, DateTime now) => action.Command switch
     {

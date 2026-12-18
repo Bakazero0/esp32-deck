@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:EspDeck.App"
+             x:Class="EspDeck.App.ActionEditor"
+             x:DataType="app:ActionSlot">
+  <StackPanel Spacing="8">
+    <ComboBox x:Name="KindBox" ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}"
+              DisplayMemberBinding="{Binding Text, DataType=app:KindOption}" HorizontalAlignment="Stretch" />
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsHotkey}">
+      <Grid ColumnDefinitions="*,8,Auto">
+        <TextBox x:Name="KeysBox" Text="{Binding Keys}" PlaceholderText="Ctrl+Shift+M" />
+        <ToggleButton x:Name="CaptureButton" Grid.Column="2" Content="Capturer" CornerRadius="7" />
+      </Grid>
+      <Panel IsVisible="{Binding !IsStep}">
+        <TextBlock Classes="muted" IsVisible="{Binding !#CaptureButton.IsChecked}"
+                   Text="« Capturer », puis faites le raccourci au clavier. Ceux que Windows intercepte (Win+D…) se saisissent à la main." />
+      </Panel>
+      <TextBlock x:Name="CaptureHint" Foreground="{StaticResource Accent}" FontSize="12" TextWrapping="Wrap"
+                 IsVisible="{Binding #CaptureButton.IsChecked}" Text="Appuyez sur le raccourci…" />
+    </StackPanel>
+
+    <ComboBox x:Name="MediaBox" ItemsSource="{x:Static app:ActionSlot.MediaCommands}" SelectedItem="{Binding Media}" IsVisible="{Binding IsMedia}"
+              DisplayMemberBinding="{Binding Text, DataType=app:MediaOption}" HorizontalAlignment="Stretch" />
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsLaunch}">
+      <TextBox Text="{Binding ProgramPath}" PlaceholderText="Programme, fichier ou dossier" ToolTip.Tip="{Binding ProgramPath}" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="AppsButton" Content="Applications…" Click="OnPickApp" ToolTip.Tip="Applications installées, y compris celles du Microsoft Store" />
+        <Button Content="Parcourir…" Click="OnBrowseProgram" ToolTip.Tip="Choisir un fichier sur le disque" />
+      </StackPanel>
+      <TextBox Text="{Binding ProgramArguments}" PlaceholderText="Arguments (facultatif)" />
+      <CheckBox IsChecked="{Binding FocusIfRunning}">
+        <TextBlock Text="S'il est déjà ouvert, afficher sa fenêtre" TextWrapping="Wrap" />
+      </CheckBox>
+    </StackPanel>
+
+    <TextBox Text="{Binding Url}" PlaceholderText="https://…" IsVisible="{Binding IsUrl}" />
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsObs}">
+      <ComboBox x:Name="ObsCommandBox" ItemsSource="{x:Static app:ActionSlot.ObsCommands}" SelectedItem="{Binding ObsCommandChoice}"
+                DisplayMemberBinding="{Binding Text, DataType=app:ObsOption}" HorizontalAlignment="Stretch" />
+      <ComboBox x:Name="ObsTargetBox" ItemsSource="{Binding ObsTargets}" SelectedItem="{Binding ObsTarget}" IsVisible="{Binding NeedsObsTarget}"
+                PlaceholderText="{Binding ObsTargetPrompt}" HorizontalAlignment="Stretch" />
+      <TextBlock Classes="muted" IsVisible="{Binding ObsOffline}"
+                 Text="OBS n'est pas connecté : ouvrez-le pour voir ses scènes et ses sources à jour (« Régler… » à gauche)." />
+    </StackPanel>
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsTimer}">
+      <ComboBox x:Name="TimerCommandBox" ItemsSource="{x:Static app:ActionSlot.TimerCommands}" SelectedItem="{Binding TimerCommandChoice}"
+                DisplayMemberBinding="{Binding Text, DataType=app:TimerOption}" HorizontalAlignment="Stretch" />
+      <Grid ColumnDefinitions="*,8,Auto" IsVisible="{Binding NeedsTimerMinutes}">
+        <NumericUpDown x:Name="TimerMinutesBox" Value="{Binding TimerMinutes}" Minimum="1" Maximum="{x:Static app:ActionSlot.MaxTimerMinutes}"
+                       Increment="5" FormatString="0" />
+        <TextBlock Grid.Column="2" Text="minutes" Classes="muted" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock Classes="muted" IsVisible="{Binding !IsStep}"
+                 Text="Le temps s'affiche dans OBS et sur la touche « Démarrer ou mettre en pause » (« Régler… » du minuteur à gauche)." />
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,8,Auto" IsVisible="{Binding IsDelay}">
+      <NumericUpDown x:Name="DelayBox" Value="{Binding DelaySeconds}" Minimum="0" Maximum="{x:Static app:ActionSlot.MaxDelaySeconds}"
+                     Increment="0.5" FormatString="0.##" />
+      <TextBlock Grid.Column="2" Text="secondes" Classes="muted" VerticalAlignment="Center" />
+    </Grid>
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsMulti}">
+      <TextBlock Classes="muted" Text="Les étapes se font dans l'ordre. Ajoutez une attente si un programme a besoin de temps pour réagir." />
+      <ItemsControl x:Name="StepList" ItemsSource="{Binding Steps}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="app:ActionSlot">
+            <Border Classes="step" Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1"
+                    CornerRadius="8" Padding="10,8,10,10">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                  <TextBlock Text="{Binding StepTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="flat" Content="▲" FontSize="10" Padding="6,2" ToolTip.Tip="Monter" Click="OnStepUp" />
+                  <Button Grid.Column="2" Classes="flat" Content="▼" FontSize="10" Padding="6,2" ToolTip.Tip="Descendre" Click="OnStepDown" />
+                  <Button Grid.Column="3" Classes="flat" Content="✕" FontSize="11" Padding="6,2" ToolTip.Tip="Retirer l'étape" Click="OnRemoveStep" />
+                </Grid>
+                <app:ActionEditor />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="AddStepButton" Content="+ Étape" Click="OnAddStep" IsEnabled="{Binding CanAddStep}" />
+        <Button Content="+ Attente" Click="OnAddDelay" IsEnabled="{Binding CanAddStep}" />
+      </StackPanel>
+    </StackPanel>
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsFolder}">
+      <ComboBox x:Name="NavBox" ItemsSource="{Binding NavTargets}" SelectedItem="{Binding NavTarget}" PlaceholderText="Page à ouvrir"
+                DisplayMemberBinding="{Binding Name, DataType=app:PageItem}" HorizontalAlignment="Stretch" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Ouvrir" Click="OnOpenNavTarget" IsEnabled="{Binding HasNavTarget}" />
+        <Button Content="Nouvelle sous-page" Click="OnAddChildPage" />
+      </StackPanel>
+    </StackPanel>
+
+    <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding OwnError}" IsVisible="{Binding HasOwnError}" />
+  </StackPanel>
+</UserControl>

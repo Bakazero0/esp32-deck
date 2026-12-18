@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.TimerWindow"
+        x:DataType="app:MainViewModel"
+        Title="Minuteur"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="480" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="16">
+    <Border Background="{StaticResource FieldBg}" CornerRadius="10" Padding="12">
+      <StackPanel Spacing="10">
+        <TextBlock x:Name="Current" Text="{Binding TimerText}" FontSize="34" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+          <Button Content="+5" Tag="5" Click="OnAdd" ToolTip.Tip="Ajouter 5 minutes" />
+          <Button Content="+10" Tag="10" Click="OnAdd" ToolTip.Tip="Ajouter 10 minutes" />
+          <Button Content="+15" Tag="15" Click="OnAdd" ToolTip.Tip="Ajouter 15 minutes" />
+          <Button Content="+30" Tag="30" Click="OnAdd" ToolTip.Tip="Ajouter 30 minutes" />
+          <Button Content="Démarrer / pause" Click="OnStartPause" />
+          <Button Content="Zéro" Click="OnReset" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="DANS OBS" Classes="section" />
+      <TextBlock TextWrapping="Wrap"
+                 Text="Ajoutez une source « Texte (GDI+) », cochez « Lire à partir d'un fichier », puis choisissez ce fichier :" />
+      <Grid ColumnDefinitions="*,8,Auto">
+        <TextBox x:Name="FilePath" Text="{Binding TimerFilePath, Mode=OneWay}" IsReadOnly="True" ToolTip.Tip="{Binding TimerFilePath}" />
+        <Button x:Name="CopyButton" Grid.Column="2" Content="Copier" Click="OnCopy" />
+      </Grid>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Le fichier est mis à jour chaque seconde tant qu'ESP32 Deck tourne. Dans la fenêtre d'OBS, vous pouvez coller le chemin copié." />
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Text="AFFICHAGE" Classes="section" />
+      <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,4,Auto,10,Auto">
+        <TextBlock Text="Format" VerticalAlignment="Center" />
+        <TextBox x:Name="FormatBox" Grid.Column="1" PlaceholderText="hh:mm:ss" TextChanged="OnSettingsChanged" />
+        <TextBlock x:Name="FormatHelp" Grid.Row="2" Grid.Column="1" Classes="muted" TextWrapping="Wrap"
+                   Text="hh, mm, ss : heures, minutes, secondes sur deux chiffres ; h, m, s sans zéro devant. Sans heures, les minutes dépassent 59. Texte libre entre guillemets : &quot;Retour dans &quot; mm:ss" />
+        <TextBlock Grid.Row="4" Text="Texte à la fin" VerticalAlignment="Center" />
+        <TextBox x:Name="EndTextBox" Grid.Row="4" Grid.Column="1" PlaceholderText="Facultatif, ex. « C'est l'heure ! »" TextChanged="OnSettingsChanged" />
+      </Grid>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <TextBlock Text="Exemples :" Classes="muted" VerticalAlignment="Center" />
+        <Button Classes="flat" Content="hh:mm:ss" Click="OnPreset" FontSize="12" />
+        <Button Classes="flat" Content="h:mm:ss" Click="OnPreset" FontSize="12" />
+        <Button Classes="flat" Content="mm:ss" Click="OnPreset" FontSize="12" />
+        <Button Classes="flat" Content="m:ss" Click="OnPreset" FontSize="12" />
+      </StackPanel>
+      <TextBlock x:Name="Preview" Classes="muted" />
+      <CheckBox x:Name="AutoStartBox" Content="Démarrer dès qu'on ajoute ou règle du temps" IsCheckedChanged="OnSettingsChanged" />
+    </StackPanel>
+
+    <Button HorizontalAlignment="Right" Content="Fermer" IsCancel="True" IsDefault="True" Click="OnClose" />
+  </StackPanel>
+</Window>

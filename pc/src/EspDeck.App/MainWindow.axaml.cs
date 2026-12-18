@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using EspDeck.Core.Profiles;
 
 namespace EspDeck.App;
 
@@ -211,6 +213,8 @@ public partial class MainWindow : Window
 
     private void OnTwitchSettings(object? sender, RoutedEventArgs e) => new TwitchWindow { DataContext = ViewModel }.ShowDialog(this);
 
+    private void OnTimerSettings(object? sender, RoutedEventArgs e) => new TimerWindow { DataContext = ViewModel }.ShowDialog(this);
+
     private void OnAddStatsPage(object? sender, RoutedEventArgs e) => Editor?.AddStatsPageCommand.Execute(null);
 
     private void OnAddPage(object? sender, RoutedEventArgs e)
@@ -245,6 +249,42 @@ public partial class MainWindow : Window
     private async void OnReloadProfile(object? sender, RoutedEventArgs e)
     {
         if (Editor?.IsDirty != true || await ConfirmLosingChanges()) ViewModel?.ReloadProfileCommand.Execute(null);
+    }
+
+    private static readonly FilePickerFileType ProfileFiles = new("Profil ESP32 Deck") { Patterns = ["*" + ProfilePackage.Extension] };
+
+    private async void OnExportProfile(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { Editor: { } editor } vm) return;
+        var name = string.Concat(editor.ProfileName.Split(Path.GetInvalidFileNameChars())).Trim();
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Exporter le profil",
+            SuggestedFileName = (name.Length > 0 ? name : "profil") + ProfilePackage.Extension,
+            DefaultExtension = ProfilePackage.Extension.TrimStart('.'), FileTypeChoices = [ProfileFiles],
+        });
+        if (file?.TryGetLocalPath() is { } path) vm.ExportProfile(path);
+    }
+
+    private async void OnImportProfile(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Importer un profil", FileTypeFilter = [ProfileFiles] });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return;
+        if (await MessageDialog.ShowAsync(this, "Importer un profil",
+                "Remplacer le profil actuel par celui de ce fichier ? L'ancien profil est gardé dans le dossier du profil."
+                + (vm.Editor?.IsDirty == true ? " Les modifications non enregistrées seront perdues." : ""),
+                "Remplacer", "Annuler") != 0) return;
+
+        if (vm.ImportProfile(path) is not { } missing)
+        {
+            await MessageDialog.ShowAsync(this, "Importer un profil", vm.LastLog ?? "Import impossible", "OK");
+            return;
+        }
+        if (missing.Count > 0)
+            await MessageDialog.ShowAsync(this, "Programmes à revoir",
+                "Ces touches lancent un programme qui n'est pas installé au même endroit sur cet ordinateur : "
+                + string.Join(", ", missing.Select(m => $"« {m} »")) + ". Choisissez de nouveau le programme pour chacune.", "OK");
     }
 
     private async Task<bool> ConfirmLosingChanges() =>
