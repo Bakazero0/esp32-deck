@@ -3,10 +3,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using EspDeck.Core.Actions;
 using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
+using EspDeck.Core.Twitch;
 
 namespace EspDeck.App;
 
-public enum ActionKind { None, Hotkey, Media, Launch, Url, Obs, Timer, Multi, Delay, Folder }
+public enum ActionKind { None, Hotkey, Media, Volume, Launch, Url, Obs, Twitch, Timer, Multi, Delay, Folder }
 
 public sealed record KindOption(ActionKind Kind, string Text);
 
@@ -15,6 +16,12 @@ public sealed record MediaOption(MediaCommand Command, string Text);
 public sealed record ObsOption(ObsCommand Command, string Text);
 
 public sealed record TimerOption(TimerCommand Command, string Text);
+
+public sealed record TwitchOption(TwitchCommand Command, string Text, string Label);
+
+public sealed record AdOption(int Seconds, string Text);
+
+public sealed record VolumeOption(VolumeCommand Command, string Text);
 
 /// <summary>Place d'une action : l'appui normal d'une touche, son appui long, ou une étape de multi-action.</summary>
 public enum SlotRole { Main, Long, Step }
@@ -30,9 +37,11 @@ public sealed partial class ActionSlot : ObservableObject
         new(ActionKind.None, "Aucune"),
         new(ActionKind.Hotkey, "Raccourci clavier"),
         new(ActionKind.Media, "Commande multimédia"),
+        new(ActionKind.Volume, "Volume d'une application"),
         new(ActionKind.Launch, "Lancer un programme"),
         new(ActionKind.Url, "Ouvrir une adresse"),
         new(ActionKind.Obs, "Commande OBS"),
+        new(ActionKind.Twitch, "Action Twitch"),
         new(ActionKind.Timer, "Minuteur"),
         new(ActionKind.Multi, "Plusieurs actions à la suite"),
         new(ActionKind.Folder, "Ouvrir une page du deck"),
@@ -72,6 +81,25 @@ public sealed partial class ActionSlot : ObservableObject
         new(TimerCommand.StartPause, "Démarrer ou mettre en pause"),
         new(TimerCommand.Reset, "Remettre à zéro"),
     ];
+
+    public static IReadOnlyList<VolumeOption> VolumeCommands { get; } =
+    [
+        new(VolumeCommand.Up, "Monter le volume"),
+        new(VolumeCommand.Down, "Baisser le volume"),
+        new(VolumeCommand.Mute, "Couper ou rétablir le son"),
+    ];
+
+    public static IReadOnlyList<TwitchOption> TwitchCommands { get; } =
+    [
+        new(TwitchCommand.Marker, "Poser un marqueur", "Marqueur"),
+        new(TwitchCommand.Clip, "Créer un clip", "Clip"),
+        new(TwitchCommand.Chat, "Envoyer un message dans le chat", "Chat"),
+        new(TwitchCommand.Ad, "Lancer une pub", "Pub"),
+        new(TwitchCommand.Channel, "Changer le titre ou la catégorie", "Titre"),
+    ];
+
+    public static IReadOnlyList<AdOption> AdLengths { get; } =
+        TwitchAction.AdLengths.Select(s => new AdOption(s, s < 60 ? $"{s} secondes" : s % 60 == 0 ? $"{s / 60} min" : $"{s / 60} min {s % 60}")).ToList();
 
     private readonly EditorViewModel _editor;
     private readonly ButtonDef _button;
@@ -118,9 +146,11 @@ public sealed partial class ActionSlot : ObservableObject
     {
         HotkeyAction => ActionKind.Hotkey,
         MediaAction => ActionKind.Media,
+        AppVolumeAction => ActionKind.Volume,
         LaunchAction => ActionKind.Launch,
         OpenUrlAction => ActionKind.Url,
         ObsAction => ActionKind.Obs,
+        TwitchAction => ActionKind.Twitch,
         TimerAction => ActionKind.Timer,
         MultiAction => ActionKind.Multi,
         DelayAction => ActionKind.Delay,
@@ -145,9 +175,11 @@ public sealed partial class ActionSlot : ObservableObject
     {
         ActionKind.Hotkey => new HotkeyAction(""),
         ActionKind.Media => new MediaAction(MediaCommand.PlayPause),
+        ActionKind.Volume => new AppVolumeAction(VolumeCommand.Up, ""),
         ActionKind.Launch => new LaunchAction("", FocusIfRunning: true),
         ActionKind.Url => new OpenUrlAction(""),
         ActionKind.Obs => new ObsAction(ObsCommand.Scene),
+        ActionKind.Twitch => new TwitchAction(TwitchCommand.Marker),
         ActionKind.Timer => new TimerAction(TimerCommand.StartPause),
         ActionKind.Multi => new MultiAction([]),
         ActionKind.Delay => new DelayAction(500),
@@ -156,9 +188,11 @@ public sealed partial class ActionSlot : ObservableObject
 
     public bool IsHotkey => Kind == ActionKind.Hotkey;
     public bool IsMedia => Kind == ActionKind.Media;
+    public bool IsVolume => Kind == ActionKind.Volume;
     public bool IsLaunch => Kind == ActionKind.Launch;
     public bool IsUrl => Kind == ActionKind.Url;
     public bool IsObs => Kind == ActionKind.Obs;
+    public bool IsTwitch => Kind == ActionKind.Twitch;
     public bool IsTimer => Kind == ActionKind.Timer;
     public bool IsMulti => Kind == ActionKind.Multi;
     public bool IsDelay => Kind == ActionKind.Delay;
@@ -274,6 +308,127 @@ public sealed partial class ActionSlot : ObservableObject
         var known = action.Command == ObsCommand.Mute ? _editor.Obs.AudioInputs : _editor.Obs.Scenes;
         return _editor.Obs.IsConnected && !known.Contains(action.Target) ? $"« {action.Target} » n'existe pas dans OBS." : null;
     }
+
+    // --- Volume d'une application ---
+
+    public VolumeOption? VolumeCommandChoice
+    {
+        get => Value is AppVolumeAction a ? VolumeCommands.First(o => o.Command == a.Command) : null;
+        set { if (value is not null) Change<AppVolumeAction>(a => a with { Command = value.Command }); }
+    }
+
+    public bool NeedsVolumeStep => Value is AppVolumeAction { Command: not VolumeCommand.Mute };
+
+    /// <summary>Applications qui ont du son ouvert en ce moment, plus celle déjà choisie.</summary>
+    public IReadOnlyList<AudioApp> AudioApps
+    {
+        get
+        {
+            var apps = _editor.AudioApps;
+            return Value is AppVolumeAction { App: { Length: > 0 } name } && !apps.Any(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ? [.. apps, new AudioApp(name, name, 0, false)] : apps;
+        }
+    }
+
+    public AudioApp? AudioApp
+    {
+        get => Value is AppVolumeAction a ? AudioApps.FirstOrDefault(x => x.Name.Equals(a.App, StringComparison.OrdinalIgnoreCase)) : null;
+        set
+        {
+            if (value is null || Value is not AppVolumeAction a || a.App.Equals(value.Name, StringComparison.OrdinalIgnoreCase)) return;
+            var before = AudioApp;
+            NameButton(value.Title, "Appli +", "Appli −", "Appli", before?.Title ?? "");
+            Change<AppVolumeAction>(x => x with { App = value.Name });
+        }
+    }
+
+    public decimal? VolumeStep
+    {
+        get => Value is AppVolumeAction a ? a.Step : null;
+        set
+        {
+            if (value is { } step) Change<AppVolumeAction>(a => a with { Step = (int)Math.Clamp(Math.Round(step), 1, AppVolumeAction.MaxStep) });
+        }
+    }
+
+    public static decimal MaxVolumeStep => AppVolumeAction.MaxStep;
+
+    public bool HasNoAudioApps => IsVolume && _editor.AudioApps.Count == 0;
+
+    // --- Twitch ---
+
+    public TwitchOption? TwitchCommandChoice
+    {
+        get => Value is TwitchAction a ? TwitchCommands.First(o => o.Command == a.Command) : null;
+        set
+        {
+            if (value is null || Value is not TwitchAction a || a.Command == value.Command) return;
+            NameButton(value.Label, [.. TwitchCommands.Select(o => o.Label), "Twitch"]);
+            _set(new TwitchAction(value.Command, Seconds: value.Command == TwitchCommand.Ad ? 60 : 0));
+            Changed();
+        }
+    }
+
+    private TwitchCommand? TwitchCommandValue => (Value as TwitchAction)?.Command;
+
+    public bool NeedsTwitchText => TwitchCommandValue is TwitchCommand.Marker or TwitchCommand.Chat or TwitchCommand.Channel;
+    public bool IsTwitchChannel => TwitchCommandValue == TwitchCommand.Channel;
+    public bool IsTwitchAd => TwitchCommandValue == TwitchCommand.Ad;
+
+    public string TwitchTextPrompt => TwitchCommandValue switch
+    {
+        TwitchCommand.Marker => "Description du marqueur (facultatif)",
+        TwitchCommand.Chat => "Message à envoyer",
+        _ => "Nouveau titre (vide : inchangé)",
+    };
+
+    public int TwitchTextMax => TwitchCommandValue switch
+    {
+        TwitchCommand.Chat => TwitchAction.MaxChat,
+        TwitchCommand.Marker => TwitchAction.MaxMarker,
+        _ => TwitchAction.MaxTitle,
+    };
+
+    public string TwitchText
+    {
+        get => (Value as TwitchAction)?.Text ?? "";
+        set => Change<TwitchAction>(a => a with { Text = string.IsNullOrEmpty(value) ? null : value });
+    }
+
+    public string TwitchCategory
+    {
+        get => (Value as TwitchAction)?.Category ?? "";
+        set => Change<TwitchAction>(a => a with { Category = string.IsNullOrWhiteSpace(value) ? null : value });
+    }
+
+    public AdOption? AdLength
+    {
+        get => Value is TwitchAction { Command: TwitchCommand.Ad } a ? AdLengths.FirstOrDefault(o => o.Seconds == a.Seconds) ?? AdLengths[0] : null;
+        set { if (value is not null) Change<TwitchAction>(a => a with { Seconds = value.Seconds }); }
+    }
+
+    /// <summary>Suggestions de catégories, demandées à Twitch pendant la saisie.</summary>
+    public Func<string?, CancellationToken, Task<IEnumerable<object>>> CategorySearch => async (text, ct) =>
+        _editor.SearchCategories is { } search && text is { Length: >= 2 } ? await search(text, ct) : [];
+
+    /// <summary>Ce qui empêche les actions Twitch de marcher sur ce PC, ou null.</summary>
+    public string? TwitchNotice => !IsTwitch ? null
+        : _editor.Twitch.NeedsRelink ? "Pour les actions, reliez de nouveau votre chaîne : « Régler… » de Twitch, à gauche."
+        : _editor.Twitch.Status is TwitchStatus.Linked or TwitchStatus.Offline or TwitchStatus.Connecting ? null
+        : "Twitch n'est pas relié : « Régler… » de Twitch, à gauche.";
+
+    public bool HasTwitchNotice => TwitchNotice is not null;
+
+    private static string? TwitchError(TwitchAction a) => a.Command switch
+    {
+        TwitchCommand.Chat when string.IsNullOrWhiteSpace(a.Text) => "Saisissez le message.",
+        TwitchCommand.Channel when string.IsNullOrWhiteSpace(a.Text) && string.IsNullOrWhiteSpace(a.Category) =>
+            "Saisissez un titre, une catégorie, ou les deux.",
+        TwitchCommand.Chat when a.Text!.Length > TwitchAction.MaxChat => $"Message trop long ({TwitchAction.MaxChat} caractères au plus).",
+        TwitchCommand.Marker or TwitchCommand.Channel when a.Text?.Trim().Length > TwitchAction.MaxTitle =>
+            $"Texte trop long ({TwitchAction.MaxTitle} caractères au plus).",
+        _ => null,
+    };
 
     // --- Minuteur ---
 
@@ -409,9 +564,11 @@ public sealed partial class ActionSlot : ObservableObject
     public string? ActionError => Kind switch
     {
         ActionKind.Hotkey => HotkeyError(Keys),
+        ActionKind.Volume when Value is AppVolumeAction { App: var app } && string.IsNullOrWhiteSpace(app) => "Choisissez l'application.",
         ActionKind.Launch when string.IsNullOrWhiteSpace(ProgramPath) => "Choisissez un programme.",
         ActionKind.Url when string.IsNullOrWhiteSpace(Url) => "Saisissez une adresse.",
         ActionKind.Obs => ObsError((ObsAction)Value!),
+        ActionKind.Twitch => TwitchError((TwitchAction)Value!),
         ActionKind.Timer when Value is TimerAction { NeedsMinutes: true, Minutes: <= 0 } => "Indiquez un nombre de minutes.",
         ActionKind.Multi when Steps.Count == 0 => "Ajoutez au moins une étape.",
         ActionKind.Multi => Steps.Select(s => s.ActionError is { } e ? $"{s.StepTitle} : {char.ToLower(e[0])}{e[1..]}" : null)

@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EspDeck.Core.Obs;
+using EspDeck.Core.Platform;
+using EspDeck.Core.Twitch;
 using EspDeck.Core.Profiles;
 using EspDeck.Core.Protocol;
 using EspDeck.Core.Sync;
@@ -83,6 +85,31 @@ public sealed partial class EditorViewModel : ObservableObject
     }
     public IReadOnlyList<PageItem> NavTargets { get; private set; } = [];
     public IReadOnlyList<LibraryGroup> LibraryGroups => Library.Groups;
+
+    /// <summary>Applications qui ont du son ouvert, proposées pour les touches de volume.</summary>
+    public IReadOnlyList<AudioApp> AudioApps { get; private set; } = [];
+
+    public void ShowAudioApps(IReadOnlyList<AudioApp> apps)
+    {
+        // Les niveaux changent souvent : on ne rafraîchit que si la liste des applications change
+        bool changed = !AudioApps.Select(a => (a.Name, a.Title)).SequenceEqual(apps.Select(a => (a.Name, a.Title)));
+        AudioApps = apps;
+        if (changed) foreach (var tile in Tiles) tile.Refresh();
+    }
+
+    /// <summary>Dernier état connu de Twitch : les touches Twitch signalent une liaison absente ou à refaire.</summary>
+    public TwitchState Twitch { get; private set; } = new();
+
+    /// <summary>Recherche de catégories Twitch, fournie par l'application.</summary>
+    public Func<string, CancellationToken, Task<IEnumerable<object>>>? SearchCategories { get; set; }
+
+    public void ShowTwitch(TwitchState state)
+    {
+        var old = Twitch;
+        Twitch = state;
+        if (old.Status != state.Status || old.NeedsRelink != state.NeedsRelink)
+            foreach (var tile in Tiles) tile.Refresh();
+    }
 
     /// <summary>Dernier état connu d'OBS : scènes et sources proposées pour les touches.</summary>
     public ObsState Obs { get; private set; } = new();

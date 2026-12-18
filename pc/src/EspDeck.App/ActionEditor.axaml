@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:app="using:EspDeck.App"
+             xmlns:core="using:EspDeck.Core.Platform"
              x:Class="EspDeck.App.ActionEditor"
              x:DataType="app:ActionSlot">
   <StackPanel Spacing="8">
@@ -23,6 +24,28 @@
     <ComboBox x:Name="MediaBox" ItemsSource="{x:Static app:ActionSlot.MediaCommands}" SelectedItem="{Binding Media}" IsVisible="{Binding IsMedia}"
               DisplayMemberBinding="{Binding Text, DataType=app:MediaOption}" HorizontalAlignment="Stretch" />
 
+    <StackPanel Spacing="8" IsVisible="{Binding IsVolume}">
+      <ComboBox x:Name="AudioAppBox" ItemsSource="{Binding AudioApps}" SelectedItem="{Binding AudioApp}" PlaceholderText="Application"
+                HorizontalAlignment="Stretch">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="core:AudioApp">
+            <TextBlock Text="{Binding Title}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <ComboBox x:Name="VolumeCommandBox" ItemsSource="{x:Static app:ActionSlot.VolumeCommands}" SelectedItem="{Binding VolumeCommandChoice}"
+                DisplayMemberBinding="{Binding Text, DataType=app:VolumeOption}" HorizontalAlignment="Stretch" />
+      <Grid ColumnDefinitions="*,8,Auto" IsVisible="{Binding NeedsVolumeStep}">
+        <NumericUpDown x:Name="VolumeStepBox" Value="{Binding VolumeStep}" Minimum="1" Maximum="{x:Static app:ActionSlot.MaxVolumeStep}"
+                       Increment="5" FormatString="0" />
+        <TextBlock Grid.Column="2" Text="% par appui" Classes="muted" VerticalAlignment="Center" />
+      </Grid>
+      <TextBlock Classes="muted" IsVisible="{Binding HasNoAudioApps}"
+                 Text="Aucune application ne joue de son : lancez-la (jeu, Discord, Spotify…), elle apparaîtra dans la liste." />
+      <TextBlock Classes="muted" IsVisible="{Binding !IsStep}"
+                 Text="La touche montre le niveau de l'application, en rouge quand son son est coupé." />
+    </StackPanel>
+
     <StackPanel Spacing="8" IsVisible="{Binding IsLaunch}">
       <TextBox Text="{Binding ProgramPath}" PlaceholderText="Programme, fichier ou dossier" ToolTip.Tip="{Binding ProgramPath}" />
       <StackPanel Orientation="Horizontal" Spacing="8">
@@ -44,6 +67,19 @@
                 PlaceholderText="{Binding ObsTargetPrompt}" HorizontalAlignment="Stretch" />
       <TextBlock Classes="muted" IsVisible="{Binding ObsOffline}"
                  Text="OBS n'est pas connecté : ouvrez-le pour voir ses scènes et ses sources à jour (« Régler… » à gauche)." />
+    </StackPanel>
+
+    <StackPanel Spacing="8" IsVisible="{Binding IsTwitch}">
+      <ComboBox x:Name="TwitchCommandBox" ItemsSource="{x:Static app:ActionSlot.TwitchCommands}" SelectedItem="{Binding TwitchCommandChoice}"
+                DisplayMemberBinding="{Binding Text, DataType=app:TwitchOption}" HorizontalAlignment="Stretch" />
+      <TextBox x:Name="TwitchTextBox" Text="{Binding TwitchText}" PlaceholderText="{Binding TwitchTextPrompt}" MaxLength="{Binding TwitchTextMax}"
+               IsVisible="{Binding NeedsTwitchText}" TextWrapping="Wrap" />
+      <AutoCompleteBox x:Name="CategoryBox" Text="{Binding TwitchCategory}" IsVisible="{Binding IsTwitchChannel}"
+                       AsyncPopulator="{Binding CategorySearch}" MinimumPrefixLength="2" MinimumPopulateDelay="0:0:0.3"
+                       FilterMode="None" PlaceholderText="Catégorie (vide : inchangée)" />
+      <ComboBox x:Name="AdLengthBox" ItemsSource="{x:Static app:ActionSlot.AdLengths}" SelectedItem="{Binding AdLength}" IsVisible="{Binding IsTwitchAd}"
+                DisplayMemberBinding="{Binding Text, DataType=app:AdOption}" HorizontalAlignment="Stretch" />
+      <TextBlock Classes="muted" IsVisible="{Binding HasTwitchNotice}" Text="{Binding TwitchNotice}" />
     </StackPanel>
 
     <StackPanel Spacing="8" IsVisible="{Binding IsTimer}">

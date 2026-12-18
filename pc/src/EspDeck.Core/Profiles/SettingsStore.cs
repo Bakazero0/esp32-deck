@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using EspDeck.Core.Obs;
+using EspDeck.Core.Platform;
 using EspDeck.Core.Timers;
 using EspDeck.Core.Twitch;
 
@@ -22,7 +23,8 @@ public sealed class SettingsStore(string folder)
     private sealed record Stored(
         bool ObsEnabled = false, string ObsHost = "127.0.0.1", int ObsPort = 4455, string ObsPassword = "",
         string? TwitchAccess = null, string? TwitchRefresh = null, string? TwitchLastSub = null,
-        string TimerFormat = TimerSettings.DefaultFormat, string TimerEndText = "", bool TimerAutoStart = true);
+        string TimerFormat = TimerSettings.DefaultFormat, string TimerEndText = "", bool TimerAutoStart = true,
+        bool SleepOnLock = true, int SleepIdleMinutes = 0, bool SleepDimOnly = false);
 
     /// <summary>Réglages par défaut si le fichier manque ou est illisible.</summary>
     public ObsSettings LoadObs()
@@ -68,6 +70,15 @@ public sealed class SettingsStore(string folder)
 
     public void SaveTimer(TimerSettings t) =>
         Update(s => s with { TimerFormat = t.Format, TimerEndText = t.EndText, TimerAutoStart = t.AutoStart });
+
+    public SleepSettings LoadSleep()
+    {
+        var s = Read();
+        return new SleepSettings(s.SleepOnLock, Math.Clamp(s.SleepIdleMinutes, 0, 24 * 60), s.SleepDimOnly);
+    }
+
+    public void SaveSleep(SleepSettings t) =>
+        Update(s => s with { SleepOnLock = t.OnLock, SleepIdleMinutes = t.IdleMinutes, SleepDimOnly = t.DimOnly });
 
     private Stored Read()
     {

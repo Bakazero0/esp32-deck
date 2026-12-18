@@ -31,6 +31,12 @@ public static class Library
             Media("Volume −", "volume-down", "Vol −", MediaCommand.VolumeDown),
             Media("Couper le son", "volume-mute", "Muet", MediaCommand.Mute),
         ]),
+        new("Volume d'une application",
+        [
+            new("Monter le volume", "builtin:volume-up", "Appli +", new AppVolumeAction(VolumeCommand.Up, "")),
+            new("Baisser le volume", "builtin:volume-down", "Appli −", new AppVolumeAction(VolumeCommand.Down, "")),
+            new("Couper le son de l'appli", "builtin:volume-mute", "Appli", new AppVolumeAction(VolumeCommand.Mute, "")),
+        ]),
         new("OBS",
         [
             Obs("Changer de scène", "monitor", "Scène", ObsCommand.Scene),
@@ -39,6 +45,14 @@ public static class Library
             Obs("Pause de l'enregistrement", "pause", "Pause", ObsCommand.RecordPause),
             Obs("Direct", "live", "Live", ObsCommand.Stream),
             Obs("Caméra virtuelle", "camera", "Caméra", ObsCommand.VirtualCam),
+        ]),
+        new("Twitch",
+        [
+            new("Marqueur", "builtin:bookmark", "Marqueur", new TwitchAction(TwitchCommand.Marker)),
+            new("Clip", "builtin:clip", "Clip", new TwitchAction(TwitchCommand.Clip)),
+            new("Message dans le chat", "builtin:chat", "Chat", new TwitchAction(TwitchCommand.Chat)),
+            new("Pub", "builtin:megaphone", "Pub", new TwitchAction(TwitchCommand.Ad, Seconds: 60)),
+            new("Titre et catégorie", "builtin:pencil", "Titre", new TwitchAction(TwitchCommand.Channel)),
         ]),
         new("Minuteur",
         [

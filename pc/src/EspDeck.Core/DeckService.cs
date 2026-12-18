@@ -22,7 +22,8 @@ public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? 
 /// </summary>
 /// <param name="stats">Valeurs de la page de statistiques, recalculées à chaque tour de boucle.</param>
 public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null,
-    Func<IReadOnlyDictionary<string, StatItem>>? stats = null, Func<TimerState>? timerState = null) : IAsyncDisposable
+    Func<IReadOnlyDictionary<string, StatItem>>? stats = null, Func<TimerState>? timerState = null,
+    Func<IReadOnlyDictionary<string, AudioApp>>? volumes = null, ScreenSleep? sleep = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
@@ -43,6 +44,9 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     private FirmwareJob? _firmware;  // mise à jour demandée, pas encore commencée
     private FirmwareJob? _rebooting; // firmware envoyé, on attend que l'appareil revienne
     private int _brightness = -1; // réglage en attente d'envoi, -1 = aucun
+    private int _wakeBrightness = -1; // dernier réglage demandé, -1 = celui du profil
+    private volatile bool _asleep; // écran de l'appareil en veille
+    private volatile bool _screenOff; // en veille et éteint : un appui sert seulement à le rallumer
     private Dictionary<string, ButtonLook> _sentLooks = []; // retours d'état affichés par l'appareil
     private Dictionary<string, StatItem> _sentStats = []; // statistiques affichées par l'appareil
     private IReadOnlyDictionary<string, string> _mutedIcons = new Dictionary<string, string>();
@@ -80,7 +84,17 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     public void RequestSync() => _syncRequested = true;
 
     /// <summary>Règle la luminosité tout de suite, sans modifier le profil. Seule la dernière valeur compte.</summary>
-    public void SetBrightness(int percent) => Interlocked.Exchange(ref _brightness, Math.Clamp(percent, 5, 100));
+    public void SetBrightness(int percent)
+    {
+        percent = Math.Clamp(percent, 5, 100);
+        _wakeBrightness = percent;
+        Interlocked.Exchange(ref _brightness, percent);
+    }
+
+    /// <summary>L'écran de l'appareil est en veille (éteint ou baissé).</summary>
+    public bool IsAsleep => _asleep;
+
+    public event Action<bool>? SleepChanged;
 
     /// <summary>
     /// Envoie un firmware et attend que l'appareil ait redémarré dessus.
@@ -144,6 +158,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             using (link)
             {
                 var client = new DeckClient(link);
+                SetAsleep(false); // l'appareil démarre allumé
                 link.EventReceived += frame => OnDeviceEvent(frame);
                 PreferredPort = link.PortName;
                 WriteLog($"Appareil trouvé sur {link.PortName} (firmware {info.Fw})");
@@ -189,8 +204,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 info = info with { ConfigSha256 = await SyncAsync(client, info, firstTime: false, ct) };
                 SetStatus(_status with { State = DeckState.Connected });
             }
-            int brightness = Interlocked.Exchange(ref _brightness, -1);
-            if (brightness >= 0 && info is not null) await client.SetBrightnessAsync(brightness, ct);
+            if (info is not null) await UpdateBrightnessAsync(client, ct);
 
             if (info is not null) await SendLooksAsync(client, ct);
             if (info is { HasStats: true }) await SendStatsAsync(client, ct);
@@ -203,6 +217,34 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             await Delay(TimeSpan.FromMilliseconds(100), ct);
         }
     }
+
+    /// <summary>Réglage demandé depuis l'application, ou entrée et sortie de veille.</summary>
+    private async Task UpdateBrightnessAsync(DeckClient client, CancellationToken ct)
+    {
+        bool sleepy = sleep?.ShouldSleep() ?? false;
+        int pending = Interlocked.Exchange(ref _brightness, -1);
+        if (sleepy != _asleep)
+        {
+            _asleep = sleepy;
+            _screenOff = sleepy && sleep!.Settings.Level == 0;
+            await client.SetBrightnessAsync(sleepy ? sleep!.Settings.Level : AwakeBrightness(), ct);
+            WriteLog(sleepy ? (_screenOff ? "Écran de l'appareil éteint (veille)" : "Écran de l'appareil baissé (veille)")
+                            : "Écran de l'appareil rallumé");
+            SleepChanged?.Invoke(sleepy);
+        }
+        else if (_asleep && _screenOff != (sleep!.Settings.Level == 0))
+        {
+            // Mode de veille changé pendant la veille
+            _screenOff = sleep.Settings.Level == 0;
+            await client.SetBrightnessAsync(sleep.Settings.Level, ct);
+        }
+        else if (pending >= 0 && !_asleep)
+        {
+            await client.SetBrightnessAsync(pending, ct);
+        }
+    }
+
+    private int AwakeBrightness() => _wakeBrightness >= 0 ? _wakeBrightness : Math.Clamp(currentProfile().Brightness, 5, 100);
 
     /// <returns>False si l'appareil a refusé le firmware : il reste connecté sur la version actuelle.</returns>
     private async Task<bool> SendFirmwareAsync(DeckClient client, FirmwareJob job, CancellationToken ct)
@@ -286,7 +328,8 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         if (!sameConfig)
         {
             await client.UploadAsync(DeviceBundle.ConfigPath, bundle.Config, ct: ct);
-            await client.ReloadAsync(ct); // efface aussi les retours d'état
+            await client.ReloadAsync(ct); // efface aussi les retours d'état et remet la luminosité du profil
+            if (_asleep) await client.SetBrightnessAsync(sleep!.Settings.Level, ct);
             _sentLooks = [];
             _sentStats = [];
         }
@@ -312,8 +355,9 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     /// <summary>Envoie les retours d'état qui ont changé.</summary>
     private async Task SendLooksAsync(DeckClient client, CancellationToken ct)
     {
-        if (obsState is null && timerState is null) return;
-        var looks = ButtonLooks.Compute(currentProfile(), obsState?.Invoke() ?? new ObsState(), DateTime.UtcNow, timerState?.Invoke());
+        if (obsState is null && timerState is null && volumes is null) return;
+        var looks = ButtonLooks.Compute(currentProfile(), obsState?.Invoke() ?? new ObsState(), DateTime.UtcNow, timerState?.Invoke(),
+                                        volumes?.Invoke());
         foreach (var id in _sentLooks.Keys.Except(looks.Keys).ToList())
         {
             await client.SetStateAsync(new ButtonState(id, Clear: true), ct);
@@ -345,9 +389,13 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         {
             case FrameType.Button:
                 var button = DeckClient.FromJson<ButtonEvent>(frame.Payload);
-                if (button is { Ev: "click" or "long" }) RunButton(button);
+                if (button is not { Ev: "click" or "long" }) break;
+                sleep?.Touched();
+                if (_screenOff) WriteLog("Écran de l'appareil touché pendant la veille : rallumé sans lancer la touche");
+                else RunButton(button);
                 break;
             case FrameType.Page:
+                sleep?.Touched();
                 WriteLog($"Page : {DeckClient.Text(frame.Payload)}");
                 break;
             case FrameType.Log:
@@ -386,6 +434,14 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 WriteLog($"Touche {name} : échec ({ex.Message})");
             }
         });
+    }
+
+    private void SetAsleep(bool asleep)
+    {
+        if (_asleep == asleep) return;
+        _asleep = asleep;
+        _screenOff = false;
+        SleepChanged?.Invoke(asleep);
     }
 
     private void SetStatus(DeckStatus status)

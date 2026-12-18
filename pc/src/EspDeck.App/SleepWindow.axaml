@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.SleepWindow"
+        x:DataType="app:MainViewModel"
+        Title="Veille de l'écran"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="440" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="16">
+    <StackPanel Spacing="8">
+      <TextBlock Text="METTRE L'ÉCRAN EN VEILLE" Classes="section" />
+      <CheckBox x:Name="OnLockBox" Content="Quand l'ordinateur est verrouillé (Windows + L)" IsCheckedChanged="OnSettingsChanged" />
+      <Grid ColumnDefinitions="Auto,10,160">
+        <TextBlock Text="Sans activité depuis" VerticalAlignment="Center" />
+        <ComboBox x:Name="IdleBox" Grid.Column="2" HorizontalAlignment="Stretch" SelectionChanged="OnSettingsChanged" />
+      </Grid>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="L'activité, c'est le clavier, la souris ou une touche du deck." />
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Text="EN VEILLE" Classes="section" />
+      <RadioButton x:Name="OffBox" GroupName="SleepMode" Content="Éteindre l'écran" IsCheckedChanged="OnSettingsChanged" />
+      <RadioButton x:Name="DimBox" GroupName="SleepMode" Content="Baisser la luminosité à 10 %" IsCheckedChanged="OnSettingsChanged" />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Écran éteint, toucher l'appareil le rallume sans lancer l'action de la touche. Écran baissé, la touche marche directement. L'écran se rallume aussi dès que vous revenez sur l'ordinateur." />
+    </StackPanel>
+
+    <TextBlock x:Name="Unsupported" Classes="error" TextWrapping="Wrap" IsVisible="False"
+               Text="La veille automatique n'est pas encore prise en charge sur ce système." />
+
+    <Button HorizontalAlignment="Right" Content="Fermer" IsCancel="True" IsDefault="True" Click="OnClose" />
+  </StackPanel>
+</Window>

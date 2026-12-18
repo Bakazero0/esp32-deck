@@ -9,6 +9,10 @@ namespace EspDeck.App;
 /// <summary>Liaison avec la chaîne Twitch, par un code à valider dans le navigateur.</summary>
 public partial class TwitchWindow : Window
 {
+    public const string Permissions =
+        "ESP32 Deck pourra lire vos followers et vos abonnés, et faire seulement ce que vos touches lui demandent : " +
+        "marqueur, clip, message dans le chat, pub, titre et catégorie. Il ne voit jamais votre mot de passe.";
+
     private MainViewModel? _viewModel;
     private string? _openedCode;
 
@@ -44,6 +48,7 @@ public partial class TwitchWindow : Window
         Linked.IsVisible = state.Status is TwitchStatus.Linked or TwitchStatus.Connecting or TwitchStatus.Offline;
         Error.Text = state.Error;
         Error.IsVisible = state.Error is not null;
+        Relink.IsVisible = state.NeedsRelink && state.Status == TwitchStatus.Linked;
         LinkedText.Text = state.Login is null ? "Chaîne reliée." : $"Chaîne reliée : {state.Login}.";
         Code.Text = state.Code?.UserCode;
 

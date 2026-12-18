@@ -2,6 +2,8 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using EspDeck.Core.Actions;
+using EspDeck.Core.Profiles;
 
 namespace EspDeck.Core.Twitch;
 
@@ -35,6 +37,9 @@ public sealed record TwitchState
     public DeviceCode? Code { get; init; }
     public string? Error { get; init; }
 
+    /// <summary>Compte relié avant les actions Twitch : la liaison est à refaire pour les autoriser.</summary>
+    public bool NeedsRelink { get; init; }
+
     public bool IsLinked => Status == TwitchStatus.Linked;
 }
 
@@ -48,7 +53,7 @@ public sealed record TwitchSettings(string? AccessToken = null, string? RefreshT
 /// Garde la liaison avec la chaîne Twitch : spectateurs et dernier follow toutes les 30 s,
 /// abonnements et follows reçus en direct par EventSub.
 /// </summary>
-public sealed class TwitchService : IAsyncDisposable
+public sealed class TwitchService : ITwitchController, IAsyncDisposable
 {
     /// <summary>Identifiant de l'application ESP32 Deck, enregistrée sur dev.twitch.tv (client public, sans secret).</summary>
     private const string BuiltInClientId = "spjefwxo8uylfxqx7lvtk4azdmy0pt";
@@ -71,6 +76,7 @@ public sealed class TwitchService : IAsyncDisposable
     private volatile TwitchState _state = new();
     private bool _linkRequested;
     private Task? _loop;
+    private volatile TwitchUser? _user;
 
     public TwitchService(HttpClient http, string clientId, Func<TwitchSettings> load, Action<TwitchSettings> save,
         TwitchEndpoints? endpoints = null)
@@ -209,7 +215,11 @@ public sealed class TwitchService : IAsyncDisposable
         if (_state.Status != TwitchStatus.Offline) Set(_state with { Status = TwitchStatus.Connecting, Code = null, Error = null });
         var user = await WithTokenAsync(token => _api.ValidateAsync(token, ct), ct);
         if (_state.Status != TwitchStatus.Linked) Log?.Invoke($"Twitch : relié à la chaîne {user.Login}");
-        Change(s => s with { Status = TwitchStatus.Linked, Login = user.Login, LastSub = _settings.LastSub, Error = null });
+        _user = user;
+        if (user.NeedsRelink && _state.Status != TwitchStatus.Linked)
+            Log?.Invoke("Twitch : reliez de nouveau la chaîne pour autoriser les actions (marqueur, clip, chat…)");
+        Change(s => s with { Status = TwitchStatus.Linked, Login = user.Login, LastSub = _settings.LastSub, Error = null,
+                             NeedsRelink = user.NeedsRelink });
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var events = RunEventSubAsync(user, stop.Token);
@@ -261,6 +271,86 @@ public sealed class TwitchService : IAsyncDisposable
             return await call(_settings.AccessToken!);
         }
     }
+
+    // --- Actions des touches ---
+
+    private const string RelinkHint = "reliez de nouveau la chaîne Twitch pour autoriser les actions (« Régler… » de Twitch, à gauche)";
+
+    public async Task RunAsync(TwitchAction action)
+    {
+        var ct = _cts.Token;
+        if (!_state.IsLinked || _user is not { } user)
+            throw new InvalidOperationException(_state.Status == TwitchStatus.Offline ? "Twitch injoignable" : "Twitch n'est pas relié (« Régler… » de Twitch, à gauche)");
+        if (user.NeedsRelink) throw new InvalidOperationException(RelinkHint);
+        try
+        {
+            switch (action.Command)
+            {
+                case TwitchCommand.Marker:
+                    await WithTokenAsync(t => Done(_api.CreateMarkerAsync(t, user.UserId, action.Text, ct)), ct);
+                    Log?.Invoke("Twitch : marqueur posé");
+                    break;
+                case TwitchCommand.Clip:
+                    var url = await WithTokenAsync(t => _api.CreateClipAsync(t, user.UserId, ct), ct);
+                    LastClip = url;
+                    Log?.Invoke($"Twitch : clip créé, {url}");
+                    break;
+                case TwitchCommand.Chat:
+                    if (string.IsNullOrWhiteSpace(action.Text)) throw new InvalidOperationException("message vide");
+                    await WithTokenAsync(t => Done(_api.SendChatAsync(t, user.UserId, action.Text, ct)), ct);
+                    break;
+                case TwitchCommand.Ad:
+                    int seconds = TwitchAction.AdLengths.Contains(action.Seconds) ? action.Seconds : TwitchAction.AdLengths[0];
+                    var (length, retry) = await WithTokenAsync(t => _api.StartCommercialAsync(t, user.UserId, seconds, ct), ct);
+                    Log?.Invoke(retry > 0 ? $"Twitch : pub de {length} s lancée, prochaine possible dans {Minutes(retry)}"
+                                          : $"Twitch : pub de {length} s lancée");
+                    break;
+                case TwitchCommand.Channel:
+                    string? gameId = null;
+                    if (!string.IsNullOrWhiteSpace(action.Category))
+                    {
+                        var category = await WithTokenAsync(t => _api.FindCategoryAsync(t, action.Category, ct), ct)
+                                       ?? throw new TwitchActionException($"catégorie « {action.Category.Trim()} » introuvable sur Twitch");
+                        gameId = category.Id;
+                    }
+                    if (string.IsNullOrWhiteSpace(action.Text) && gameId is null) throw new InvalidOperationException("ni titre ni catégorie");
+                    await WithTokenAsync(t => Done(_api.UpdateChannelAsync(t, user.UserId, action.Text, gameId, ct)), ct);
+                    Log?.Invoke("Twitch : chaîne modifiée");
+                    break;
+            }
+        }
+        catch (TwitchAuthException)
+        {
+            // Jeton renouvelé et toujours refusé : autorisation retirée sur twitch.tv
+            throw new InvalidOperationException(RelinkHint);
+        }
+    }
+
+    /// <summary>Adresse du dernier clip créé, ou null.</summary>
+    public string? LastClip { get; private set; }
+
+    /// <summary>Catégories dont le nom ressemble à <paramref name="query"/>, pour l'éditeur. Vide si Twitch n'est pas relié.</summary>
+    public async Task<IReadOnlyList<string>> SearchCategoriesAsync(string query, CancellationToken ct)
+    {
+        if (!_state.IsLinked || _user is null || string.IsNullOrWhiteSpace(query)) return [];
+        try
+        {
+            var found = await WithTokenAsync(t => _api.SearchCategoriesAsync(t, query, ct), ct);
+            return found.Select(c => c.Name).ToList();
+        }
+        catch (Exception e) when (IsNetwork(e) || e is TwitchAuthException)
+        {
+            return [];
+        }
+    }
+
+    private static async Task<bool> Done(Task task)
+    {
+        await task;
+        return true;
+    }
+
+    private static string Minutes(int seconds) => seconds >= 60 ? $"{(seconds + 59) / 60} min" : $"{seconds} s";
 
     // --- EventSub : notifications en direct ---
 

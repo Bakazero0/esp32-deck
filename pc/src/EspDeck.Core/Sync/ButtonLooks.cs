@@ -1,5 +1,6 @@
 using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
+using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
 using EspDeck.Core.Timers;
 
@@ -11,7 +12,8 @@ public sealed record ButtonLook(string Style, string? Label = null, bool MutedIc
 /// <summary>Retours d'état : ce que l'appareil doit montrer selon l'état d'OBS et du minuteur.</summary>
 public static class ButtonLooks
 {
-    public static Dictionary<string, ButtonLook> Compute(Profile profile, ObsState obs, DateTime now, TimerState? timer = null)
+    public static Dictionary<string, ButtonLook> Compute(Profile profile, ObsState obs, DateTime now, TimerState? timer = null,
+        IReadOnlyDictionary<string, AudioApp>? volumes = null)
     {
         var looks = new Dictionary<string, ButtonLook>();
         foreach (var button in profile.Pages.SelectMany(p => p.Buttons))
@@ -20,11 +22,23 @@ public static class ButtonLooks
             {
                 ObsAction action when obs.IsConnected => Look(action, obs, now),
                 TimerAction { Command: TimerCommand.StartPause } when timer is not null => Look(timer),
+                AppVolumeAction a when volumes?.GetValueOrDefault(a.App.Trim()) is { } app => Look(button.Label, app),
                 _ => null,
             };
             if (look is not null) looks[button.Id] = look;
         }
         return looks;
+    }
+
+    /// <summary>Plus de caractères ne tiennent pas sur une ligne de touche.</summary>
+    private const int MaxLabel = 12;
+
+    /// <summary>Niveau de l'application à côté du nom de la touche s'il tient, sinon seul ; rouge si le son est coupé.</summary>
+    private static ButtonLook Look(string label, AudioApp app)
+    {
+        var value = app.Muted ? "muet" : $"{app.Volume}%";
+        var text = label.Length + 1 + value.Length <= MaxLabel ? $"{label} {value}" : app.Muted ? "Muet" : $"{app.Volume} %";
+        return new(app.Muted ? "alert" : "normal", text, MutedIcon: app.Muted);
     }
 
     /// <summary>La touche marche / pause montre le temps restant : rouge quand il défile, bleue en pause.</summary>
@@ -54,8 +68,9 @@ public static class ButtonLooks
     public static string? MutedIcon(ButtonDef button) => button switch
     {
         { Action: ObsAction { Command: ObsCommand.Mute }, Icon: "builtin:mic" } => IconRenderer.BuiltinPrefix + "mic-off",
-        { Action: ObsAction { Command: ObsCommand.Mute }, Icon: "builtin:volume-up" or "builtin:volume-down" } =>
+        { Action: ObsAction { Command: ObsCommand.Mute } or AppVolumeAction, Icon: "builtin:volume-up" or "builtin:volume-down" } =>
             IconRenderer.BuiltinPrefix + "volume-mute",
+        { Action: AppVolumeAction, Icon: "builtin:mic" } => IconRenderer.BuiltinPrefix + "mic-off",
         _ => null,
     };
 }

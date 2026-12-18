@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using EspDeck.Core.Platform;
 using EspDeck.Core.Profiles;
 using EspDeck.Core.Timers;
 
@@ -26,9 +27,16 @@ public interface IObsController
     Task RunAsync(ObsAction action);
 }
 
+/// <summary>Actions sur la chaîne Twitch.</summary>
+public interface ITwitchController
+{
+    Task RunAsync(TwitchAction action);
+}
+
 /// <summary>Exécute les actions des touches.</summary>
 public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator windows, IObsController? obs = null,
-                                         CountdownTimer? timer = null)
+                                         CountdownTimer? timer = null, ITwitchController? twitch = null,
+                                         IAudioMixer? mixer = null)
 {
     /// <summary>Ajoute "https://" aux adresses saisies sans protocole ("google.com").</summary>
     public static string CompleteUrl(string url)
@@ -68,6 +76,13 @@ public sealed partial class ActionRunner(IInputSimulator input, IWindowActivator
                 break;
             case ObsAction a when obs is not null:
                 await obs.RunAsync(a);
+                break;
+            case AppVolumeAction a when mixer is not null:
+                if (string.IsNullOrWhiteSpace(a.App)) throw new InvalidOperationException("aucune application choisie");
+                if (mixer.Change(a) is null) throw new InvalidOperationException($"« {a.App} » n'a pas de son ouvert (programme fermé ?)");
+                break;
+            case TwitchAction a when twitch is not null:
+                await twitch.RunAsync(a);
                 break;
             case TimerAction a when timer is not null:
                 timer.Run(a);

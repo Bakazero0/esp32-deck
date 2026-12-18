@@ -68,6 +68,8 @@ public sealed class ButtonDef
 [JsonDerivedType(typeof(MultiAction), "multi")]
 [JsonDerivedType(typeof(DelayAction), "delay")]
 [JsonDerivedType(typeof(TimerAction), "timer")]
+[JsonDerivedType(typeof(TwitchAction), "twitch")]
+[JsonDerivedType(typeof(AppVolumeAction), "appVolume")]
 public abstract record DeckAction;
 
 /// <summary>Plusieurs actions à la suite, dans l'ordre ; les pauses sont des <see cref="DelayAction"/>.</summary>
@@ -119,4 +121,27 @@ public sealed record TimerAction(TimerCommand Command, int Minutes = 0) : DeckAc
     public const int MaxMinutes = 600;
 
     [JsonIgnore] public bool NeedsMinutes => Command is TimerCommand.Add or TimerCommand.Subtract or TimerCommand.Set;
+}
+
+public enum TwitchCommand { Marker, Clip, Chat, Ad, Channel }
+
+/// <summary>
+/// Action sur la chaîne Twitch reliée. <paramref name="Text"/> : description du marqueur, message du chat ou titre ;
+/// <paramref name="Category"/> : nom de la catégorie (Channel) ; <paramref name="Seconds"/> : durée de la pub.
+/// </summary>
+public sealed record TwitchAction(TwitchCommand Command, string? Text = null, string? Category = null, int Seconds = 0) : DeckAction
+{
+    public const int MaxChat = 500;
+    public const int MaxTitle = 140;
+    public const int MaxMarker = 140;
+
+    public static IReadOnlyList<int> AdLengths { get; } = [30, 60, 90, 120, 150, 180];
+}
+
+public enum VolumeCommand { Up, Down, Mute }
+
+/// <summary>Volume d'une application. <paramref name="App"/> : nom du programme sans « .exe » (« Discord ») ; <paramref name="Step"/> : en points sur 100.</summary>
+public sealed record AppVolumeAction(VolumeCommand Command, string App, int Step = 10) : DeckAction
+{
+    public const int MaxStep = 50;
 }

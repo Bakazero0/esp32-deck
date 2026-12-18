@@ -157,6 +157,37 @@ public sealed class WindowTests : IDisposable
     });
 
     [Fact]
+    public Task AppVolume_ShowsTheRunningApps() => Run((window, vm) =>
+    {
+        vm.Editor!.ShowAudioApps([new("Discord", "Discord", 40, false), new("Spotify", "Spotify", 70, false)]);
+        vm.Editor.Place(Library.Groups.Single(g => g.Name == "Volume d'une application").Items[0], 11);
+        vm.Editor.Tiles[11].Action!.AudioApp = vm.Editor.AudioApps[1];
+        Settle();
+        Assert.True(InMain<ComboBox>(window, "AudioAppBox").IsEffectivelyVisible);
+        Assert.True(InMain<NumericUpDown>(window, "VolumeStepBox").IsEffectivelyVisible);
+        Shot(window, "22-volume-appli");
+    });
+
+    [Fact]
+    public Task TwitchAction_ShowsItsFields() => Run((window, vm) =>
+    {
+        vm.Editor!.Place(Library.Groups.Single(g => g.Name == "Twitch").Items.Single(i => i.Label == "Titre"), 11);
+        Settle();
+        Assert.True(InMain<AutoCompleteBox>(window, "CategoryBox").IsEffectivelyVisible);
+        Assert.True(InMain<TextBox>(window, "TwitchTextBox").IsEffectivelyVisible);
+        Assert.False(InMain<ComboBox>(window, "AdLengthBox").IsEffectivelyVisible);
+        Shot(window, "20-action-twitch");
+
+        var dialog = new TwitchWindow { DataContext = vm };
+        dialog.Show();
+        vm.TwitchState = new TwitchState { Status = TwitchStatus.Linked, Login = "sosmika", NeedsRelink = true };
+        Settle();
+        Assert.True(Named<StackPanel>(dialog, "Relink").IsVisible);
+        Shot(dialog, "21-twitch-a-relier");
+        dialog.Close();
+    });
+
+    [Fact]
     public Task TimerWindow_ShowsTheFileAndAppliesTheFormat() => Run((window, vm) =>
     {
         var dialog = new TimerWindow { DataContext = vm };
@@ -174,6 +205,26 @@ public sealed class WindowTests : IDisposable
         Shot(dialog, "19-minuteur");
         Assert.StartsWith("En cours", vm.TimerStatus);
         dialog.Close();
+    });
+
+    [Fact]
+    public Task SleepWindow_AppliesTheSettings() => Run((window, vm) =>
+    {
+        Assert.Equal("PC verrouillé", Named<Button>(window, "SleepButton").IsVisible ? vm.SleepSummary : "");
+        var dialog = new SleepWindow { DataContext = vm };
+        dialog.Show();
+        Settle();
+        Assert.True(Named<CheckBox>(dialog, "OnLockBox").IsChecked);
+        Assert.True(Named<RadioButton>(dialog, "OffBox").IsChecked);
+
+        Named<ComboBox>(dialog, "IdleBox").SelectedIndex = 2; // 10 min
+        Named<RadioButton>(dialog, "DimBox").IsChecked = true;
+        Settle();
+        Assert.Equal(new EspDeck.Core.Platform.SleepSettings(true, 10, true), vm.SleepSettings);
+        Assert.Equal("Verrouillé ou 10 min", vm.SleepSummary);
+        Shot(dialog, "23-veille");
+        dialog.Close();
+        Shot(window, "24-veille-barre");
     });
 
     [Fact]

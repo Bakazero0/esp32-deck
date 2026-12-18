@@ -19,9 +19,8 @@
     <!-- Pas de compte relié -->
     <StackPanel x:Name="NotLinked" Spacing="12">
       <TextBlock TextWrapping="Wrap"
-                 Text="Reliez votre chaîne pour afficher sur la page de statistiques les spectateurs, le dernier follow et le dernier sub." />
-      <TextBlock TextWrapping="Wrap" Classes="muted"
-                 Text="ESP32 Deck pourra seulement lire vos followers et vos abonnés. Il ne peut rien publier ni modifier, et ne voit jamais votre mot de passe." />
+                 Text="Reliez votre chaîne pour afficher sur la page de statistiques les spectateurs, le dernier follow et le dernier sub, et pour les touches Twitch (marqueur, clip, chat, pub, titre)." />
+      <TextBlock TextWrapping="Wrap" Classes="muted" Text="{x:Static app:TwitchWindow.Permissions}" />
       <TextBlock x:Name="Error" Classes="error" TextWrapping="Wrap" />
       <Button Classes="primary" Content="Relier ma chaîne Twitch" Click="OnLink" />
     </StackPanel>
@@ -42,6 +41,12 @@
     <!-- Compte relié -->
     <StackPanel x:Name="Linked" Spacing="12">
       <TextBlock x:Name="LinkedText" TextWrapping="Wrap" />
+      <StackPanel x:Name="Relink" Spacing="8">
+        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Accent}"
+                   Text="Les touches Twitch demandent de nouvelles autorisations : reliez la chaîne une nouvelle fois. Les statistiques continuent de marcher en attendant." />
+        <TextBlock TextWrapping="Wrap" Classes="muted" Text="{x:Static app:TwitchWindow.Permissions}" />
+        <Button x:Name="RelinkButton" Classes="primary" Content="Autoriser les actions" Click="OnLink" />
+      </StackPanel>
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="Le dernier sub est retenu à partir de maintenant : Twitch ne donne pas l'historique des abonnements." />
       <Button Content="Délier la chaîne" Click="OnUnlink" />

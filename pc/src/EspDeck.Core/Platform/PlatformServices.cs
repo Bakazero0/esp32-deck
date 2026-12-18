@@ -19,6 +19,12 @@ public static class PlatformServices
         return new UnsupportedWindowActivator();
     }
 
+    /// <summary>Null si le volume par application n'est pas pris en charge sur ce système.</summary>
+    public static IAudioMixer? CreateAudioMixer() => OperatingSystem.IsWindows() ? new WindowsAudioMixer() : null;
+
+    /// <summary>Null si le verrouillage et l'inactivité de la session ne sont pas lisibles sur ce système.</summary>
+    public static ISessionWatcher? CreateSessionWatcher() => OperatingSystem.IsWindows() ? new WindowsSessionWatcher() : null;
+
     /// <summary>Null si la liste des applications n'est pas disponible sur ce système.</summary>
     public static IAppCatalog? CreateAppCatalog() => OperatingSystem.IsWindows() ? new WindowsAppCatalog() : null;
 

@@ -139,6 +139,67 @@ public class EditorTests
     }
 
     [Fact]
+    public void AppVolume_PicksARunningApp_AndNamesTheButton()
+    {
+        var editor = NewEditor();
+        editor.ShowAudioApps([new("Discord", "Discord", 40, false), new("obs64", "OBS Studio", 100, false)]);
+        editor.Place(Library.Groups.Single(g => g.Name == "Volume d'une application").Items[0], 11);
+        var slot = editor.Tiles[11].Action!;
+        Assert.True(slot.IsVolume);
+        Assert.Equal("Choisissez l'application.", slot.ActionError);
+
+        slot.AudioApp = slot.AudioApps.Single(a => a.Name == "obs64");
+        Assert.Null(slot.ActionError);
+        Assert.Equal("OBS Studio", editor.Tiles[11].Label);
+        slot.AudioApp = slot.AudioApps.Single(a => a.Name == "Discord");
+        Assert.Equal("Discord", editor.Tiles[11].Label);
+
+        slot.VolumeStep = 5;
+        slot.VolumeCommandChoice = ActionSlot.VolumeCommands.Single(o => o.Command == VolumeCommand.Down);
+        Assert.Equal(new AppVolumeAction(VolumeCommand.Down, "Discord", 5), editor.Tiles[11].Def!.Action);
+
+        // Application fermée : elle reste proposée, pour ne pas perdre le choix
+        editor.ShowAudioApps([]);
+        Assert.Equal("Discord", slot.AudioApp!.Name);
+        Assert.True(slot.HasNoAudioApps);
+    }
+
+    [Fact]
+    public void Twitch_ActionsAreEditedAndChecked()
+    {
+        var editor = NewEditor();
+        var items = Library.Groups.Single(g => g.Name == "Twitch").Items;
+        editor.Place(items.Single(i => i.Label == "Chat"), 11);
+        var slot = editor.Tiles[11].Action!;
+        Assert.True(slot.IsTwitch);
+        Assert.True(slot.NeedsTwitchText);
+        Assert.Equal("Saisissez le message.", slot.ActionError);
+        Assert.Equal("Twitch n'est pas relié : « Régler… » de Twitch, à gauche.", slot.TwitchNotice);
+
+        slot.TwitchText = "Bienvenue !";
+        Assert.Null(slot.ActionError);
+
+        // Le libellé suit la commande tant qu'il n'a pas été changé
+        slot.TwitchCommandChoice = ActionSlot.TwitchCommands.Single(o => o.Command == TwitchCommand.Channel);
+        Assert.Equal("Titre", editor.Tiles[11].Label);
+        Assert.True(slot.IsTwitchChannel);
+        Assert.Equal("Saisissez un titre, une catégorie, ou les deux.", slot.ActionError);
+        slot.TwitchCategory = "Just Chatting";
+        Assert.Null(slot.ActionError);
+        Assert.Equal(new TwitchAction(TwitchCommand.Channel, Category: "Just Chatting"), editor.Tiles[11].Def!.Action);
+
+        slot.TwitchCommandChoice = ActionSlot.TwitchCommands.Single(o => o.Command == TwitchCommand.Ad);
+        Assert.Equal(60, slot.AdLength!.Seconds);
+        slot.AdLength = ActionSlot.AdLengths.Single(o => o.Seconds == 180);
+        Assert.Equal("3 min", slot.AdLength!.Text);
+
+        editor.ShowTwitch(new EspDeck.Core.Twitch.TwitchState { Status = EspDeck.Core.Twitch.TwitchStatus.Linked, NeedsRelink = true });
+        Assert.Contains("reliez de nouveau", slot.TwitchNotice);
+        editor.ShowTwitch(new EspDeck.Core.Twitch.TwitchState { Status = EspDeck.Core.Twitch.TwitchStatus.Linked });
+        Assert.False(slot.HasTwitchNotice);
+    }
+
+    [Fact]
     public void Timer_LibraryItemsAndLabels()
     {
         var editor = NewEditor();

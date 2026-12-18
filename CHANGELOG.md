@@ -2,6 +2,17 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.8.0
+
+### Logiciel
+
+- Actions Twitch sur les touches : poser un marqueur, créer un clip (son lien est dans le journal), envoyer un message dans le chat, lancer une pub (30 s à 3 min), changer le titre et/ou la catégorie (suggestions pendant la saisie). Si Twitch refuse (pas en direct, pub trop rapprochée, message en double…), le journal dit pourquoi.
+- Ces actions demandent de nouvelles autorisations : une chaîne reliée avec une version précédente doit être reliée une nouvelle fois (« Régler… » de Twitch, bouton « Autoriser les actions »). Les statistiques continuent de marcher en attendant.
+- Volume d'une application (jeu, Discord, Spotify, OBS…) : monter, baisser (pas réglable) ou couper le son d'une seule application, comme dans le mélangeur de volume de Windows. L'application se choisit parmi celles qui ont du son ouvert. La touche montre son niveau (« Discord 60% »), en rouge quand le son est coupé. Astuce : monter sur l'appui normal, couper sur l'appui long.
+- Veille de l'écran : l'écran de l'appareil s'éteint (ou baisse à 10 %) quand l'ordinateur est verrouillé et/ou après un temps sans activité (clavier, souris ou touche du deck). Écran éteint, un toucher le rallume sans lancer la touche. Il se rallume aussi dès qu'on revient sur l'ordinateur. Réglages : « Veille de l'écran », sous la luminosité. Par défaut, l'écran s'éteint quand l'ordinateur est verrouillé. Pas besoin de mettre à jour le firmware.
+
+Le firmware reste en version 0.5.1.
+
 ## 0.7.0
 
 ### Logiciel

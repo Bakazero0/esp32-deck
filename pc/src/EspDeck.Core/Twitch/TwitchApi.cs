@@ -14,7 +14,15 @@ public sealed record DeviceCode(string Code, string UserCode, string Verificatio
 
 public sealed record TwitchTokens(string AccessToken, string RefreshToken);
 
-public sealed record TwitchUser(string UserId, string Login);
+/// <param name="Scopes">Autorisations données à ESP32 Deck lors de la liaison.</param>
+public sealed record TwitchUser(string UserId, string Login, IReadOnlyList<string>? Scopes = null)
+{
+    /// <summary>Liaison faite avant les actions Twitch : il faut la refaire pour les autoriser.</summary>
+    public bool NeedsRelink => TwitchApi.ActionScopes.Split(' ').Except(Scopes ?? []).Any();
+}
+
+/// <summary>Twitch a refusé une action (pas en direct, pub trop tôt…). Le message est fait pour l'utilisateur.</summary>
+public sealed class TwitchActionException(string message) : Exception(message);
 
 /// <summary>Personne qui vient de suivre ou de s'abonner. <paramref name="Name"/> est déjà lisible par l'appareil.</summary>
 public sealed record TwitchPerson(string Name);
@@ -31,8 +39,13 @@ public sealed record TwitchEndpoints(Uri Id, Uri Helix, Uri EventSub)
 /// </summary>
 public sealed class TwitchApi(HttpClient http, string clientId, TwitchEndpoints? endpoints = null)
 {
-    /// <summary>Lire les followers et les abonnements de sa propre chaîne. Rien d'autre.</summary>
-    public const string Scopes = "moderator:read:followers channel:read:subscriptions";
+    /// <summary>Lire les followers et les abonnements de sa propre chaîne.</summary>
+    public const string ReadScopes = "moderator:read:followers channel:read:subscriptions";
+
+    /// <summary>Actions des touches : marqueur, titre et catégorie ; clip ; message dans le chat ; pub.</summary>
+    public const string ActionScopes = "channel:manage:broadcast clips:edit user:write:chat channel:edit:commercial";
+
+    public const string Scopes = ReadScopes + " " + ActionScopes;
 
     public TwitchEndpoints Endpoints { get; } = endpoints ?? TwitchEndpoints.Default;
 
@@ -77,7 +90,8 @@ public sealed class TwitchApi(HttpClient http, string clientId, TwitchEndpoints?
         request.Headers.Authorization = new AuthenticationHeaderValue("OAuth", accessToken);
         using var response = await http.SendAsync(request, ct);
         var body = await CheckAsync(response, ct);
-        return new TwitchUser(Str(body, "user_id"), Str(body, "login"));
+        var scopes = body["scopes"] is JsonArray list ? list.Select(n => n?.GetValue<string>() ?? "").ToList() : [];
+        return new TwitchUser(Str(body, "user_id"), Str(body, "login"), scopes);
     }
 
     public async Task RevokeAsync(string accessToken, CancellationToken ct)
@@ -112,6 +126,111 @@ public sealed class TwitchApi(HttpClient http, string clientId, TwitchEndpoints?
         if (response.StatusCode == HttpStatusCode.Forbidden) return false;
         await CheckAsync(response, ct);
         return true;
+    }
+
+    // --- Actions ---
+
+    public async Task CreateMarkerAsync(string accessToken, string userId, string? description, CancellationToken ct)
+    {
+        var body = new JsonObject { ["user_id"] = userId };
+        if (!string.IsNullOrWhiteSpace(description)) body["description"] = description.Trim();
+        var (status, reply) = await SendAsync(HttpMethod.Post, accessToken, "streams/markers", body, ct);
+        if (status == HttpStatusCode.NotFound)
+            throw new TwitchActionException(Message(reply).Contains("first few seconds", StringComparison.OrdinalIgnoreCase)
+                ? "pas de marqueur dans les premières secondes du direct, réessayez" : NotLive);
+        Fail(status, reply);
+    }
+
+    /// <summary>Renvoie l'adresse du clip ; Twitch le prépare encore quelques secondes.</summary>
+    public async Task<string> CreateClipAsync(string accessToken, string userId, CancellationToken ct)
+    {
+        var (status, reply) = await SendAsync(HttpMethod.Post, accessToken, $"clips?broadcaster_id={Uri.EscapeDataString(userId)}", null, ct);
+        if (status == HttpStatusCode.NotFound) throw new TwitchActionException(NotLive);
+        if (status == HttpStatusCode.Forbidden) throw new TwitchActionException("les clips sont désactivés ou réservés sur cette chaîne");
+        Fail(status, reply);
+        var id = reply["data"]?.AsArray().FirstOrDefault()?["id"]?.GetValue<string>() ?? throw new JsonException("clip sans identifiant");
+        return "https://clips.twitch.tv/" + id;
+    }
+
+    public async Task SendChatAsync(string accessToken, string userId, string message, CancellationToken ct)
+    {
+        var (status, reply) = await SendAsync(HttpMethod.Post, accessToken, "chat/messages",
+            new JsonObject { ["broadcaster_id"] = userId, ["sender_id"] = userId, ["message"] = message }, ct);
+        if (status == HttpStatusCode.TooManyRequests) throw new TwitchActionException("trop de messages d'affilée, attendez un peu");
+        if (status == (HttpStatusCode)422) throw new TwitchActionException("message trop long");
+        Fail(status, reply);
+        if (reply["data"]?.AsArray().FirstOrDefault() is { } sent && sent["is_sent"]?.GetValue<bool>() == false)
+        {
+            var reason = sent["drop_reason"];
+            throw new TwitchActionException(reason?["code"]?.GetValue<string>() switch
+            {
+                "msg_duplicate" => "message identique au précédent, Twitch l'a refusé",
+                "slow_mode" => "mode lent du chat, attendez un peu",
+                "automod_held" => "message retenu par AutoMod",
+                _ => $"message refusé ({reason?["message"]?.GetValue<string>() ?? "sans raison donnée"})",
+            });
+        }
+    }
+
+    /// <summary>Lance une pub ; renvoie sa durée réelle et le délai avant la suivante, en secondes.</summary>
+    public async Task<(int Length, int RetryAfter)> StartCommercialAsync(string accessToken, string userId, int seconds, CancellationToken ct)
+    {
+        var (status, reply) = await SendAsync(HttpMethod.Post, accessToken, "channels/commercial",
+            new JsonObject { ["broadcaster_id"] = userId, ["length"] = seconds }, ct);
+        if (status == HttpStatusCode.TooManyRequests) throw new TwitchActionException("une pub vient déjà de passer, attendez la fin du délai");
+        if (status == HttpStatusCode.BadRequest)
+            throw new TwitchActionException(Message(reply).Contains("live", StringComparison.OrdinalIgnoreCase)
+                ? NotLive : $"pub refusée ({Message(reply)})");
+        Fail(status, reply);
+        var data = reply["data"]?.AsArray().FirstOrDefault();
+        return (data?["length"]?.GetValue<int>() ?? seconds, data?["retry_after"]?.GetValue<int>() ?? 0);
+    }
+
+    public async Task UpdateChannelAsync(string accessToken, string userId, string? title, string? gameId, CancellationToken ct)
+    {
+        var body = new JsonObject();
+        if (!string.IsNullOrWhiteSpace(title)) body["title"] = title.Trim();
+        if (gameId is not null) body["game_id"] = gameId;
+        var (status, reply) = await SendAsync(HttpMethod.Patch, accessToken, $"channels?broadcaster_id={Uri.EscapeDataString(userId)}", body, ct);
+        if (status == HttpStatusCode.BadRequest) throw new TwitchActionException($"modification refusée ({Message(reply)})");
+        Fail(status, reply);
+    }
+
+    /// <summary>Identifiant d'une catégorie d'après son nom exact, sinon la plus proche ; null si aucune.</summary>
+    public async Task<(string Id, string Name)?> FindCategoryAsync(string accessToken, string name, CancellationToken ct)
+    {
+        var exact = await GetAsync(accessToken, $"games?name={Uri.EscapeDataString(name.Trim())}", ct);
+        if (exact["data"]?.AsArray().FirstOrDefault() is { } game) return (game["id"]!.GetValue<string>(), game["name"]!.GetValue<string>());
+        var found = await SearchCategoriesAsync(accessToken, name, ct);
+        var match = found.FirstOrDefault(c => string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+        return match.Id is null ? null : match;
+    }
+
+    public async Task<IReadOnlyList<(string Id, string Name)>> SearchCategoriesAsync(string accessToken, string query, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return [];
+        var body = await GetAsync(accessToken, $"search/categories?query={Uri.EscapeDataString(query.Trim())}&first=10", ct);
+        return body["data"]?.AsArray().Select(c => (c!["id"]!.GetValue<string>(), c["name"]!.GetValue<string>())).ToList() ?? [];
+    }
+
+    private const string NotLive = "vous n'êtes pas en direct";
+
+    private async Task<(HttpStatusCode, JsonObject)> SendAsync(HttpMethod method, string accessToken, string path, JsonObject? body,
+        CancellationToken ct)
+    {
+        using var request = Helix(method, accessToken, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await http.SendAsync(request, ct);
+        var reply = await ReadAsync(response, ct);
+        if (response.StatusCode == HttpStatusCode.Unauthorized) throw new TwitchAuthException("jeton expiré");
+        return (response.StatusCode, reply);
+    }
+
+    private static void Fail(HttpStatusCode status, JsonObject reply)
+    {
+        if ((int)status is >= 200 and < 300) return;
+        if (status == HttpStatusCode.Forbidden) throw new TwitchActionException("Twitch refuse cette action pour votre chaîne");
+        throw new HttpRequestException($"Twitch : {(int)status} {Message(reply)}");
     }
 
     /// <summary>

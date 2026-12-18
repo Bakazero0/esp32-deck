@@ -38,6 +38,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _countdownTick = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly TimerFile _timerFile;
+    private readonly AudioLevels? _audio;
+    private readonly ScreenSleep _sleep = new(PlatformServices.CreateSessionWatcher());
     private readonly CancellationTokenSource _cts = new();
     private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
 
@@ -83,15 +85,20 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _settings = new SettingsStore(_store.Folder);
         ObsSettings = _settings.LoadObs();
         Timer.Settings = _settings.LoadTimer();
+        _sleep.Settings = _settings.LoadSleep();
+        ShowSleep();
         _timerFile = new TimerFile(Timer, Path.Combine(_store.Folder, "minuteur.txt"));
         _countdownTick.Tick += (_, _) => ShowTimer();
-        _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs, Timer);
-        _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats, () => Timer.State);
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         var twitchHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         twitchHttp.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         _twitch = new TwitchService(twitchHttp, TwitchService.DefaultClientId, _settings.LoadTwitch, _settings.SaveTwitch);
+        _audio = PlatformServices.CreateAudioMixer() is { } mixer ? new AudioLevels(mixer) : null;
+        _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs, Timer, _twitch, _audio);
+        _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats, () => Timer.State,
+                                _audio is null ? null : () => _audio.Levels, _sleep);
+        _deck.SleepChanged += _ => Dispatcher.UIThread.Post(ShowSleep);
         _twitch.StateChanged += state => Dispatcher.UIThread.Post(() => ShowTwitch(state));
         _twitch.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
         _statsTimer.Tick += (_, _) => Editor?.ShowStats(CurrentStats());
@@ -113,6 +120,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _statsTimer.Start();
         _countdownTick.Start();
         ShowTimer();
+        if (_audio is not null) _ = WatchAudioAsync(_audio, _cts.Token);
         if (Editor is not null) _deck.Start();
         _ = Updates.RunAsync(_cts.Token);
     }
@@ -172,6 +180,57 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
         Editor?.ShowObs(state);
     }
+
+    // --- Volume des applications ---
+
+    /// <summary>Relit chaque seconde les niveaux : ils changent aussi depuis le mélangeur de Windows ou l'application elle-même.</summary>
+    private async Task WatchAudioAsync(AudioLevels audio, CancellationToken ct)
+    {
+        bool reported = false;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var apps = await Task.Run(audio.Apps, ct);
+                Dispatcher.UIThread.Post(() => Editor?.ShowAudioApps(apps));
+                reported = false;
+            }
+            catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidCastException)
+            {
+                if (!reported) AddLog($"Volume des applications illisible : {e.Message}");
+                reported = true;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            try { await Task.Delay(TimeSpan.FromSeconds(1), ct); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    // --- Veille de l'écran ---
+
+    public SleepSettings SleepSettings => _sleep.Settings;
+
+    public bool IsSleepSupported { get; } = OperatingSystem.IsWindows();
+
+    [ObservableProperty] private string _sleepSummary = "";
+
+    public void ApplySleepSettings(SleepSettings settings)
+    {
+        _sleep.Settings = settings;
+        ShowSleep();
+        try
+        {
+            _settings.SaveSleep(settings);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            AddLog($"Réglages de veille non enregistrés : {e.Message}");
+        }
+    }
+
+    private void ShowSleep() => SleepSummary = _deck?.IsAsleep == true ? "Écran en veille" : _sleep.Settings.Summary;
 
     // --- Minuteur ---
 
@@ -240,9 +299,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private void ShowTwitch(TwitchState state)
     {
         TwitchState = state;
+        Editor?.ShowTwitch(state);
         OnPropertyChanged(nameof(IsTwitchAvailable));
         (TwitchText, TwitchBrush) = state.Status switch
         {
+            TwitchStatus.Linked when state.NeedsRelink => ($"Relié · {state.Login} · actions à autoriser", BusyBrush),
             TwitchStatus.Linked => ($"Relié · {state.Login}", ConnectedBrush),
             TwitchStatus.Linking => ("Code à saisir sur twitch.tv", BusyBrush),
             TwitchStatus.Connecting => ("Connexion…", BusyBrush),
@@ -425,6 +486,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             editor.BrightnessChanged += _deck.SetBrightness;
             editor.ShowObs(_obs.State);
             editor.ShowStats(CurrentStats());
+            editor.ShowTwitch(_twitch.State);
+            editor.SearchCategories = async (text, ct) => await _twitch.SearchCategoriesAsync(text, ct);
             Editor = editor;
             ProfileError = null;
             return true;

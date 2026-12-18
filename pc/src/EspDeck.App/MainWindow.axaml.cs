@@ -213,6 +213,8 @@ public partial class MainWindow : Window
 
     private void OnTwitchSettings(object? sender, RoutedEventArgs e) => new TwitchWindow { DataContext = ViewModel }.ShowDialog(this);
 
+    private void OnSleepSettings(object? sender, RoutedEventArgs e) => new SleepWindow { DataContext = ViewModel }.ShowDialog(this);
+
     private void OnTimerSettings(object? sender, RoutedEventArgs e) => new TimerWindow { DataContext = ViewModel }.ShowDialog(this);
 
     private void OnAddStatsPage(object? sender, RoutedEventArgs e) => Editor?.AddStatsPageCommand.Execute(null);
