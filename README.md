@@ -10,9 +10,16 @@ Un « Stream Deck » tactile à faire soi-même : un écran ESP32 à une trentai
 
 - **Lancer** un programme, y compris ceux du Microsoft Store, ou ouvrir un site. Si le programme est déjà ouvert, sa fenêtre revient au premier plan.
 - **Envoyer** un raccourci clavier ou une commande multimédia (lecture, piste suivante, volume…).
+- **Régler le volume d'une seule application** (jeu, Discord, Spotify…) : la touche montre son niveau, en rouge quand le son est coupé.
 - **Piloter OBS Studio** : scènes, enregistrement, direct, sources audio, caméra virtuelle. Les touches suivent l'état réel : scène active en bleu, enregistrement en rouge avec sa durée, micro coupé.
+- **Agir sur Twitch** : marqueur, clip, message dans le chat, pub, titre et catégorie.
+- **Suivre son stream** sur une page de statistiques : durée et débit d'OBS, spectateurs, dernier follow et dernier sub Twitch.
+- **Afficher un minuteur dans OBS** : ajouter 5, 10, 15 ou 30 minutes d'une touche, format au choix (hh:mm:ss…).
+- **Enchaîner plusieurs actions** sur une touche, et en mettre une deuxième sur l'appui long.
 - **Organiser** ses touches en pages et en dossiers, avec une grille de 4×3 ou 3×3.
 - **Personnaliser** chaque touche avec une icône de la bibliothèque, l'icône d'une application ou une image.
+- **Partager son profil** en un fichier, à importer sur un autre PC.
+- **Mettre l'écran en veille** quand le PC est verrouillé ou inactif.
 
 Tout se règle par glisser-déposer. Le logiciel reste ensuite dans la zone de notification.
 
