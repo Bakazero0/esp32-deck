@@ -25,6 +25,18 @@ public static class PlatformServices
     /// <summary>Null si le verrouillage et l'inactivité de la session ne sont pas lisibles sur ce système.</summary>
     public static ISessionWatcher? CreateSessionWatcher() => OperatingSystem.IsWindows() ? new WindowsSessionWatcher() : null;
 
+    /// <summary>Null si la lecture en cours n'est pas lisible sur ce système.</summary>
+    public static IMediaInfo? CreateMediaInfo()
+    {
+#if WINDOWS
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return new WindowsMediaInfo();
+#endif
+        return null;
+    }
+
+    /// <summary>Null si le programme au premier plan n'est pas lisible sur ce système.</summary>
+    public static IForegroundApps? CreateForegroundApps() => OperatingSystem.IsWindows() ? new WindowsForegroundApps() : null;
+
     /// <summary>Null si la liste des applications n'est pas disponible sur ce système.</summary>
     public static IAppCatalog? CreateAppCatalog() => OperatingSystem.IsWindows() ? new WindowsAppCatalog() : null;
 

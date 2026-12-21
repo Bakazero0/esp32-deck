@@ -35,8 +35,9 @@ public partial class SleepWindow : Window
             index = SleepSettings.IdleChoices.Length;
         }
         IdleBox.SelectedIndex = index;
-        OffBox.IsChecked = !settings.DimOnly;
-        DimBox.IsChecked = settings.DimOnly;
+        OffBox.IsChecked = settings.Mode == SleepMode.Off;
+        DimBox.IsChecked = settings.Mode == SleepMode.Dim;
+        ClockBox.IsChecked = settings.Mode == SleepMode.Clock;
         _filling = false;
     }
 
@@ -45,7 +46,8 @@ public partial class SleepWindow : Window
         int index = Math.Max(IdleBox.SelectedIndex, 0);
         int minutes = index < SleepSettings.IdleChoices.Length ? SleepSettings.IdleChoices[index]
             : ViewModel?.SleepSettings.IdleMinutes ?? 0;
-        return new SleepSettings(OnLockBox.IsChecked == true, minutes, DimBox.IsChecked == true);
+        var mode = DimBox.IsChecked == true ? SleepMode.Dim : ClockBox.IsChecked == true ? SleepMode.Clock : SleepMode.Off;
+        return new SleepSettings(OnLockBox.IsChecked == true, minutes, mode);
     }
 
     private void OnSettingsChanged(object? sender, RoutedEventArgs e)

@@ -76,10 +76,11 @@ public class ScreenSleepTests
     {
         Assert.Equal("PC verrouillé", new SleepSettings().Summary);
         Assert.Equal("Jamais", new SleepSettings(false, 0).Summary);
-        Assert.Equal("Après 10 min", new SleepSettings(false, 10, true).Summary);
+        Assert.Equal("Après 10 min", new SleepSettings(false, 10, SleepMode.Dim).Summary);
         Assert.Equal("Verrouillé ou 5 min", new SleepSettings(true, 5).Summary);
-        Assert.Equal(0, new SleepSettings().Level);
-        Assert.Equal(SleepSettings.DimLevel, new SleepSettings(DimOnly: true).Level);
+        Assert.Equal(0, SleepSettings.LevelOf(new SleepSettings().Mode));
+        Assert.Equal(SleepSettings.DimLevel, SleepSettings.LevelOf(SleepMode.Dim));
+        Assert.Equal(SleepSettings.ClockLevel, SleepSettings.LevelOf(SleepMode.Clock));
     }
 
     [Fact]
@@ -90,13 +91,26 @@ public class ScreenSleepTests
         {
             var store = new SettingsStore(folder);
             Assert.Equal(new SleepSettings(), store.LoadSleep());
-            store.SaveSleep(new SleepSettings(false, 15, true));
-            Assert.Equal(new SleepSettings(false, 15, true), new SettingsStore(folder).LoadSleep());
+            store.SaveSleep(new SleepSettings(false, 15, SleepMode.Clock));
+            Assert.Equal(new SleepSettings(false, 15, SleepMode.Clock), new SettingsStore(folder).LoadSleep());
+
+            // Réglage écrit par la version 0.8.0
+            File.WriteAllText(Path.Combine(folder, "settings.json"), """{ "sleepOnLock": true, "sleepIdleMinutes": 5, "sleepDimOnly": true }""");
+            Assert.Equal(new SleepSettings(true, 5, SleepMode.Dim), new SettingsStore(folder).LoadSleep());
         }
         finally
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public void ClockText_IsInFrench()
+    {
+        var (time, date) = DeckService.ClockText(new DateTime(2026, 12, 21, 9, 5, 0));
+        Assert.Equal("09:05", time);
+        Assert.Equal("lundi 21 décembre", date);
+        Assert.All(date, c => Assert.True(EspDeck.Core.Sync.DeviceText.IsSupported(c)));
     }
 
     [Fact]

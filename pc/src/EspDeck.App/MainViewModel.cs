@@ -40,6 +40,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly TimerFile _timerFile;
     private readonly AudioLevels? _audio;
     private readonly ScreenSleep _sleep = new(PlatformServices.CreateSessionWatcher());
+    private readonly IForegroundApps? _foreground = PlatformServices.CreateForegroundApps();
+    private readonly AutoPages _autoPages;
+    private readonly IMediaInfo? _media = PlatformServices.CreateMediaInfo();
+    private volatile NowPlaying? _playing;
     private readonly CancellationTokenSource _cts = new();
     private volatile Profile _profile = new(); // profil appliqué ; l'éditeur travaille sur une copie
 
@@ -96,8 +100,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _twitch = new TwitchService(twitchHttp, TwitchService.DefaultClientId, _settings.LoadTwitch, _settings.SaveTwitch);
         _audio = PlatformServices.CreateAudioMixer() is { } mixer ? new AudioLevels(mixer) : null;
         _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs, Timer, _twitch, _audio);
+        _autoPages = new AutoPages(_foreground);
         _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats, () => Timer.State,
-                                _audio is null ? null : () => _audio.Levels, _sleep);
+                                _audio is null ? null : () => _audio.Levels, _sleep, _autoPages,
+                                () => _playing);
         _deck.SleepChanged += _ => Dispatcher.UIThread.Post(ShowSleep);
         _twitch.StateChanged += state => Dispatcher.UIThread.Post(() => ShowTwitch(state));
         _twitch.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
@@ -121,6 +127,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _countdownTick.Start();
         ShowTimer();
         if (_audio is not null) _ = WatchAudioAsync(_audio, _cts.Token);
+        if (_media is not null) _ = WatchMediaAsync(_media, _cts.Token);
         if (Editor is not null) _deck.Start();
         _ = Updates.RunAsync(_cts.Token);
     }
@@ -208,6 +215,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
     }
 
+    // --- Diagnostic ---
+
+    /// <summary>Nouveau diagnostic de la carte, à chaque ouverture de la fenêtre.</summary>
+    public DiagnosticViewModel CreateDiagnostic() => new(_deck, port => new SerialFlashPort(port),
+        () => LogLines.Reverse().ToList(), typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+
     // --- Veille de l'écran ---
 
     public SleepSettings SleepSettings => _sleep.Settings;
@@ -231,6 +244,34 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
 
     private void ShowSleep() => SleepSummary = _deck?.IsAsleep == true ? "Écran en veille" : _sleep.Settings.Summary;
+
+    // --- Lecture en cours ---
+
+    /// <summary>Morceau en cours, relu chaque seconde, pour la touche lecture / pause.</summary>
+    private async Task WatchMediaAsync(IMediaInfo media, CancellationToken ct)
+    {
+        bool reported = false;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                _playing = await Task.Run(media.ReadAsync, ct);
+                reported = false;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                // API de Windows indisponible (service arrêté, session sans lecteur…) : on réessaie plus tard
+                _playing = null;
+                if (!reported) Dispatcher.UIThread.Post(() => AddLog($"Lecture en cours illisible : {e.Message}"));
+                reported = true;
+            }
+            try { await Task.Delay(TimeSpan.FromSeconds(1), ct); } catch (OperationCanceledException) { return; }
+        }
+    }
 
     // --- Minuteur ---
 
@@ -484,6 +525,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _profile = _store.Load();
             var editor = new EditorViewModel(_profile);
             editor.BrightnessChanged += _deck.SetBrightness;
+            if (_foreground is { } foreground) editor.ListRunningApps = foreground.Running;
             editor.ShowObs(_obs.State);
             editor.ShowStats(CurrentStats());
             editor.ShowTwitch(_twitch.State);

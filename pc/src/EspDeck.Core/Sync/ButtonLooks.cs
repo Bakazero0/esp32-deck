@@ -13,7 +13,7 @@ public sealed record ButtonLook(string Style, string? Label = null, bool MutedIc
 public static class ButtonLooks
 {
     public static Dictionary<string, ButtonLook> Compute(Profile profile, ObsState obs, DateTime now, TimerState? timer = null,
-        IReadOnlyDictionary<string, AudioApp>? volumes = null)
+        IReadOnlyDictionary<string, AudioApp>? volumes = null, NowPlaying? playing = null)
     {
         var looks = new Dictionary<string, ButtonLook>();
         foreach (var button in profile.Pages.SelectMany(p => p.Buttons))
@@ -23,6 +23,7 @@ public static class ButtonLooks
                 ObsAction action when obs.IsConnected => Look(action, obs, now),
                 TimerAction { Command: TimerCommand.StartPause } when timer is not null => Look(timer),
                 AppVolumeAction a when volumes?.GetValueOrDefault(a.App.Trim()) is { } app => Look(button.Label, app),
+                MediaAction { Command: MediaCommand.PlayPause } when playing is not null => Look(playing),
                 _ => null,
             };
             if (look is not null) looks[button.Id] = look;
@@ -39,6 +40,21 @@ public static class ButtonLooks
         var value = app.Muted ? "muet" : $"{app.Volume}%";
         var text = label.Length + 1 + value.Length <= MaxLabel ? $"{label} {value}" : app.Muted ? "Muet" : $"{app.Volume} %";
         return new(app.Muted ? "alert" : "normal", text, MutedIcon: app.Muted);
+    }
+
+    /// <summary>La touche lecture / pause montre le titre en cours, en bleu pendant la lecture.</summary>
+    /// <remarks>Un titre que l'appareil ne sait pas écrire (autre alphabet) laisse la place à l'artiste, sinon au libellé.</remarks>
+    private static ButtonLook Look(NowPlaying playing)
+    {
+        var text = DeviceText.Clean(playing.Title) is { Length: > 0 } title ? title : DeviceText.Clean(playing.Artist);
+        return new(playing.Playing ? "accent" : "normal", text.Length > 0 ? Shorten(text) : null);
+    }
+
+    /// <summary>Coupe un texte trop long pour une touche, avec des points de suspension.</summary>
+    public static string Shorten(string text)
+    {
+        text = text.Trim();
+        return text.Length <= MaxLabel ? text : text[..(MaxLabel - 1)].TrimEnd() + "…";
     }
 
     /// <summary>La touche marche / pause montre le temps restant : rouge quand il défile, bleue en pause.</summary>

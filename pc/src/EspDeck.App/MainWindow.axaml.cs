@@ -211,7 +211,17 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm) new InstallWindow { DataContext = vm.Installer }.ShowDialog(this);
     }
 
+    private void OnDiagnostic(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm) new DiagnosticWindow { DataContext = vm.CreateDiagnostic() }.ShowDialog(this);
+    }
+
     private void OnTwitchSettings(object? sender, RoutedEventArgs e) => new TwitchWindow { DataContext = ViewModel }.ShowDialog(this);
+
+    private void OnAutoPage(object? sender, RoutedEventArgs e)
+    {
+        if (Editor is { } editor) new AutoPageWindow { DataContext = editor }.ShowDialog(this);
+    }
 
     private void OnSleepSettings(object? sender, RoutedEventArgs e) => new SleepWindow { DataContext = ViewModel }.ShowDialog(this);
 

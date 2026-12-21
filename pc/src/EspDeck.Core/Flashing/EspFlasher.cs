@@ -8,6 +8,10 @@ namespace EspDeck.Core.Flashing;
 
 public sealed class FlashException(string message) : Exception(message);
 
+/// <summary>Ce que le programme d'amorçage de la puce dit de la carte.</summary>
+/// <param name="FlashId">Identifiant JEDEC : fabricant (octet bas), type, taille.</param>
+public sealed record ChipReport(string Chip, int ChipId, bool SecureBoot, bool Encrypted, int FlashBytes, uint FlashId);
+
 /// <summary>
 /// Lit et écrit toute la flash d'un ESP32-S3 par son programme d'amorçage, quel que soit le programme installé.
 /// Protocole : https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html
@@ -53,6 +57,31 @@ public sealed class EspFlasher(IFlashPort port) : IDisposable
         int size = ReadFlashSize();
         if (size != FlashSize) throw new FlashException($"cette carte a {size / 1024 / 1024} Mo de mémoire au lieu de 16 : ce n'est pas le bon modèle");
         Command(Op.SpiSetParams, Words(0, FlashSize, 64 * 1024, Sector, 256, 0xFFFF));
+    }
+
+    /// <summary>
+    /// Diagnostic : identifie la puce et sa mémoire depuis le programme d'amorçage, sans rien écrire, puis redémarre
+    /// la carte. Marche même si le firmware installé ne démarre pas.
+    /// </summary>
+    public ChipReport Identify(CancellationToken ct = default)
+    {
+        EnterBootloader(ct);
+        var info = Command(Op.SecurityInfo, []).Data;
+        int chipId = info.Length >= 16 ? (int)BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(12)) : -1;
+        bool secureBoot = info.Length > 0 && (info[0] & 1) != 0;
+        bool encrypted = info.Length > 4 && int.PopCount(info[4]) % 2 == 1;
+        int flash = 0;
+        uint flashId = 0;
+        if (chipId == ChipIdEsp32S3)
+        {
+            Command(Op.SpiAttach, Words(0, 0)); // le programme d'amorçage attend deux mots
+            flashId = ReadFlashId();
+            int power = (int)(flashId >> 16 & 0xFF);
+            flash = power is >= 18 and <= 28 ? 1 << power : 0;
+        }
+        Reset();
+        return new ChipReport(chipId == ChipIdEsp32S3 ? "ESP32-S3" : $"autre puce (identifiant {chipId})", chipId, secureBoot, encrypted,
+                              flash, flashId);
     }
 
     /// <summary>Copie toute la flash.</summary>
@@ -171,6 +200,13 @@ public sealed class EspFlasher(IFlashPort port) : IDisposable
     // Commande RDID de la mémoire : le 3e octet donne la taille (2^n)
     private int ReadFlashSize()
     {
+        int power = (int)(ReadFlashId() >> 16 & 0xFF);
+        return power is >= 18 and <= 28 ? 1 << power : 0;
+    }
+
+    /// <summary>Identifiant JEDEC de la mémoire : fabricant, type, puissance de 2 de la taille.</summary>
+    private uint ReadFlashId()
+    {
         const uint spi = 0x60002000, cmd = spi, usr = spi + 0x18, usr2 = spi + 0x20, misoLength = spi + 0x28, w0 = spi + 0x58;
         uint oldUsr = ReadRegister(usr), oldUsr2 = ReadRegister(usr2);
         WriteRegister(misoLength, 23);
@@ -180,10 +216,10 @@ public sealed class EspFlasher(IFlashPort port) : IDisposable
         WriteRegister(cmd, 1 << 18);
         for (int i = 0; (ReadRegister(cmd) & 1 << 18) != 0; i++)
             if (i == 10) throw new FlashException("la mémoire de la carte ne répond pas");
-        int power = (int)(ReadRegister(w0) >> 16 & 0xFF);
+        uint id = ReadRegister(w0) & 0xFFFFFF;
         WriteRegister(usr, oldUsr);
         WriteRegister(usr2, oldUsr2);
-        return power is >= 18 and <= 28 ? 1 << power : 0;
+        return id;
     }
 
     private uint ReadRegister(uint address) => Command(Op.ReadReg, Words(address)).Value;

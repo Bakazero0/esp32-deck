@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        xmlns:core="using:EspDeck.Core.Platform"
+        x:Class="EspDeck.App.AutoPageWindow"
+        x:DataType="app:EditorViewModel"
+        Title="Ouvrir avec un programme"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="460" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="14">
+    <TextBlock x:Name="Intro" TextWrapping="Wrap" />
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="PROGRAMMES" Classes="section" />
+      <TextBlock Classes="muted" Text="Aucun pour l'instant." IsVisible="{Binding !HasPageApps}" />
+      <ItemsControl x:Name="AppList" ItemsSource="{Binding PageApps}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="core:RunningApp">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Name, StringFormat={}{0}.exe}" Classes="muted" FontSize="11" />
+              </StackPanel>
+              <Button Grid.Column="1" Classes="flat" Content="Retirer" FontSize="12" Tag="{Binding Name}" Click="OnRemove" />
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="AJOUTER" Classes="section" />
+      <ComboBox x:Name="AppBox" HorizontalAlignment="Stretch" PlaceholderText="Choisir un programme ouvert…"
+                ItemsSource="{Binding RunningApps}" DropDownOpened="OnDropDownOpened" SelectionChanged="OnAppChosen">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="core:RunningApp">
+            <TextBlock Text="{Binding Title}" />
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Le programme doit être ouvert pour apparaître dans la liste : lancez le jeu ou le logiciel, puis revenez ici." />
+      <TextBlock x:Name="Notice" Classes="muted" TextWrapping="Wrap" IsVisible="False" Foreground="#f5a524" />
+      <TextBlock x:Name="Unsupported" Classes="error" TextWrapping="Wrap" IsVisible="False"
+                 Text="Cette fonction n'est pas encore prise en charge sur ce système." />
+    </StackPanel>
+
+    <TextBlock Classes="muted" TextWrapping="Wrap"
+               Text="Pensez à enregistrer le profil pour que l'appareil en tienne compte." />
+    <Button HorizontalAlignment="Right" Content="Fermer" IsCancel="True" IsDefault="True" Click="OnClose" />
+  </StackPanel>
+</Window>

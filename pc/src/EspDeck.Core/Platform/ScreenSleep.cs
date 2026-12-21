@@ -1,17 +1,25 @@
 namespace EspDeck.Core.Platform;
 
-/// <summary>Quand l'écran de l'appareil se met en veille.</summary>
+/// <summary>Ce que montre l'écran en veille.</summary>
+public enum SleepMode { Off, Dim, Clock }
+
+/// <summary>Quand l'écran de l'appareil se met en veille, et ce qu'il montre alors.</summary>
 /// <param name="OnLock">Quand la session Windows est verrouillée.</param>
 /// <param name="IdleMinutes">Sans clavier, souris ni touche du deck depuis ce temps ; 0 = jamais.</param>
-/// <param name="DimOnly">Baisser la luminosité au lieu d'éteindre l'écran.</param>
-public sealed record SleepSettings(bool OnLock = true, int IdleMinutes = 0, bool DimOnly = false)
+public sealed record SleepSettings(bool OnLock = true, int IdleMinutes = 0, SleepMode Mode = SleepMode.Off)
 {
     public static readonly int[] IdleChoices = [0, 5, 10, 15, 30, 60];
 
-    /// <summary>Luminosité de l'écran en veille, en %.</summary>
-    public int Level => DimOnly ? DimLevel : 0;
-
     public const int DimLevel = 10;
+    public const int ClockLevel = 15;
+
+    /// <summary>Luminosité de l'écran en veille, en %.</summary>
+    public static int LevelOf(SleepMode mode) => mode switch
+    {
+        SleepMode.Dim => DimLevel,
+        SleepMode.Clock => ClockLevel,
+        _ => 0,
+    };
 
     public bool Enabled => OnLock || IdleMinutes > 0;
 

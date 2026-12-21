@@ -23,10 +23,12 @@ public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? 
 /// <param name="stats">Valeurs de la page de statistiques, recalculées à chaque tour de boucle.</param>
 public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null,
     Func<IReadOnlyDictionary<string, StatItem>>? stats = null, Func<TimerState>? timerState = null,
-    Func<IReadOnlyDictionary<string, AudioApp>>? volumes = null, ScreenSleep? sleep = null) : IAsyncDisposable
+    Func<IReadOnlyDictionary<string, AudioApp>>? volumes = null, ScreenSleep? sleep = null, AutoPages? autoPages = null,
+    Func<NowPlaying?>? nowPlaying = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan ForegroundInterval = TimeSpan.FromMilliseconds(300);
 
     // L'appareil revient seul à l'ancien firmware au bout de 60 s si le nouveau ne répond pas
     private static readonly TimeSpan RebootDelay = TimeSpan.FromSeconds(3);
@@ -46,11 +48,16 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     private int _brightness = -1; // réglage en attente d'envoi, -1 = aucun
     private int _wakeBrightness = -1; // dernier réglage demandé, -1 = celui du profil
     private volatile bool _asleep; // écran de l'appareil en veille
-    private volatile bool _screenOff; // en veille et éteint : un appui sert seulement à le rallumer
+    private volatile bool _screenOff; // en veille, éteint ou horloge : un appui sert seulement à le rallumer
+    private SleepMode? _sleepMode;    // veille montrée sur l'appareil, null = allumé
+    private int _reapplySleep;        // 1 : l'appareil a remis sa luminosité (nouvelle configuration)
+    private string _clockSent = "";   // heure et date affichées par l'horloge
+    private bool _clockMissingLogged;
     private Dictionary<string, ButtonLook> _sentLooks = []; // retours d'état affichés par l'appareil
     private Dictionary<string, StatItem> _sentStats = []; // statistiques affichées par l'appareil
     private IReadOnlyDictionary<string, string> _mutedIcons = new Dictionary<string, string>();
     private DeckStatus _status = new(DeckState.Searching);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<DeviceJob> _jobs = new();
 
     public DeckStatus Status => _status;
 
@@ -96,6 +103,35 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
 
     public event Action<bool>? SleepChanged;
 
+    /// <summary>Position touchée sur la mire de diagnostic.</summary>
+    public event Action<int, int>? DiagTouched;
+
+    /// <summary>Fait quelque chose sur l'appareil connecté, entre deux tours de la liaison.</summary>
+    public Task<T> OnDeviceAsync<T>(Func<DeckClient, CancellationToken, Task<T>> work)
+    {
+        if (_status.State is not (DeckState.Connected or DeckState.Syncing)) throw new DeckException("appareil non connecté");
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _jobs.Enqueue(new DeviceJob(async (client, ct) =>
+        {
+            try
+            {
+                done.TrySetResult(await work(client, ct));
+            }
+            catch (Exception e)
+            {
+                done.TrySetException(e);
+                if (client.Link.IsClosed || e is OperationCanceledException) throw; // la liaison se refait
+            }
+        }, () => done.TrySetException(new DeckException("connexion perdue"))));
+        return done.Task;
+    }
+
+    private sealed record DeviceJob(Func<DeckClient, CancellationToken, Task> Run, Action Cancel);
+
+    private void CancelJobs()
+    {
+        while (_jobs.TryDequeue(out var job)) job.Cancel();
+    }
     /// <summary>
     /// Envoie un firmware et attend que l'appareil ait redémarré dessus.
     /// Échoue si l'appareil est revenu à l'ancienne version.
@@ -120,6 +156,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         }
         finally
         {
+            CancelJobs();
             Interlocked.Exchange(ref _firmware, null)?.Done.TrySetCanceled();
             Interlocked.Exchange(ref _rebooting, null)?.Done.TrySetCanceled();
         }
@@ -159,6 +196,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             {
                 var client = new DeckClient(link);
                 SetAsleep(false); // l'appareil démarre allumé
+                autoPages?.Reset(null); // page affichée inconnue
                 link.EventReceived += frame => OnDeviceEvent(frame);
                 PreferredPort = link.PortName;
                 WriteLog($"Appareil trouvé sur {link.PortName} (firmware {info.Fw})");
@@ -182,6 +220,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 }
                 catch (Exception e)
                 {
+                    CancelJobs();
                     Interlocked.Exchange(ref _firmware, null)?.Done.TrySetException(new DeckException($"connexion perdue ({e.Message})"));
                     WriteLog($"Connexion perdue : {e.Message}");
                 }
@@ -192,6 +231,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     private async Task KeepAliveAsync(DeckClient client, DeckInfo? info, CancellationToken ct)
     {
         var nextPing = DateTime.UtcNow;
+        var nextForeground = DateTime.UtcNow;
         while (!ct.IsCancellationRequested)
         {
             if (_firmware is { } job)
@@ -204,7 +244,14 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 info = info with { ConfigSha256 = await SyncAsync(client, info, firstTime: false, ct) };
                 SetStatus(_status with { State = DeckState.Connected });
             }
-            if (info is not null) await UpdateBrightnessAsync(client, ct);
+            while (_jobs.TryDequeue(out var deviceJob)) await deviceJob.Run(client, ct);
+            if (info is not null) await UpdateBrightnessAsync(client, info, ct);
+
+            if (info is not null && autoPages is not null && DateTime.UtcNow >= nextForeground)
+            {
+                nextForeground = DateTime.UtcNow + ForegroundInterval;
+                await ShowAutoPageAsync(client, ct);
+            }
 
             if (info is not null) await SendLooksAsync(client, ct);
             if (info is { HasStats: true }) await SendStatsAsync(client, ct);
@@ -219,28 +266,80 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     }
 
     /// <summary>Réglage demandé depuis l'application, ou entrée et sortie de veille.</summary>
-    private async Task UpdateBrightnessAsync(DeckClient client, CancellationToken ct)
+    private async Task UpdateBrightnessAsync(DeckClient client, DeckInfo info, CancellationToken ct)
     {
         bool sleepy = sleep?.ShouldSleep() ?? false;
+        SleepMode? mode = sleepy ? ModeFor(sleep!.Settings.Mode, info) : null;
         int pending = Interlocked.Exchange(ref _brightness, -1);
-        if (sleepy != _asleep)
+        bool reapply = Interlocked.Exchange(ref _reapplySleep, 0) == 1;
+        if (mode != _sleepMode || reapply && mode is not null)
         {
-            _asleep = sleepy;
-            _screenOff = sleepy && sleep!.Settings.Level == 0;
-            await client.SetBrightnessAsync(sleepy ? sleep!.Settings.Level : AwakeBrightness(), ct);
-            WriteLog(sleepy ? (_screenOff ? "Écran de l'appareil éteint (veille)" : "Écran de l'appareil baissé (veille)")
-                            : "Écran de l'appareil rallumé");
-            SleepChanged?.Invoke(sleepy);
+            var was = _sleepMode;
+            if (was == SleepMode.Clock && mode != SleepMode.Clock)
+            {
+                await client.SetClockAsync(null, ct: ct);
+                _clockSent = "";
+            }
+            _sleepMode = mode;
+            _screenOff = mode is SleepMode.Off or SleepMode.Clock;
+            await client.SetBrightnessAsync(mode is { } m ? SleepSettings.LevelOf(m) : AwakeBrightness(), ct);
+            if (was is null != mode is null)
+            {
+                _asleep = mode is not null;
+                WriteLog(mode switch
+                {
+                    SleepMode.Off => "Écran de l'appareil éteint (veille)",
+                    SleepMode.Dim => "Écran de l'appareil baissé (veille)",
+                    SleepMode.Clock => "Horloge affichée sur l'appareil (veille)",
+                    _ => "Écran de l'appareil rallumé",
+                });
+                SleepChanged?.Invoke(_asleep);
+            }
         }
-        else if (_asleep && _screenOff != (sleep!.Settings.Level == 0))
-        {
-            // Mode de veille changé pendant la veille
-            _screenOff = sleep.Settings.Level == 0;
-            await client.SetBrightnessAsync(sleep.Settings.Level, ct);
-        }
-        else if (pending >= 0 && !_asleep)
+        else if (pending >= 0 && mode is null)
         {
             await client.SetBrightnessAsync(pending, ct);
+        }
+
+        if (mode == SleepMode.Clock)
+        {
+            var (time, date) = ClockText(DateTime.Now);
+            if (time + date != _clockSent)
+            {
+                await client.SetClockAsync(time, date, ct);
+                _clockSent = time + date;
+            }
+        }
+    }
+
+    /// <summary>Sans horloge dans le firmware (avant 0.6.0), l'écran s'éteint.</summary>
+    private SleepMode ModeFor(SleepMode wanted, DeckInfo info)
+    {
+        if (wanted != SleepMode.Clock || info.HasClock) return wanted;
+        if (!_clockMissingLogged) WriteLog("L'horloge de veille demande le firmware 0.6.0 : écran éteint à la place");
+        _clockMissingLogged = true;
+        return SleepMode.Off;
+    }
+
+    private static readonly System.Globalization.CultureInfo French = new("fr-FR");
+
+    /// <summary>Heure et date affichées par l'horloge, par exemple « 21:47 » et « lundi 21 décembre ».</summary>
+    public static (string Time, string Date) ClockText(DateTime local) =>
+        (local.ToString("HH:mm", French), local.ToString("dddd d MMMM", French));
+
+    /// <summary>Page liée au programme au premier plan.</summary>
+    private async Task ShowAutoPageAsync(DeckClient client, CancellationToken ct)
+    {
+        var profile = currentProfile();
+        if (autoPages!.Update(profile) is not { } page) return;
+        try
+        {
+            await client.ShowPageAsync(page, ct);
+            WriteLog($"Page « {profile.FindPage(page)?.Name ?? page} » affichée");
+        }
+        catch (DeckException e) when (!client.Link.IsClosed)
+        {
+            WriteLog($"Page « {page} » non affichée : {e.Message}"); // profil pas encore envoyé
         }
     }
 
@@ -329,7 +428,8 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         {
             await client.UploadAsync(DeviceBundle.ConfigPath, bundle.Config, ct: ct);
             await client.ReloadAsync(ct); // efface aussi les retours d'état et remet la luminosité du profil
-            if (_asleep) await client.SetBrightnessAsync(sleep!.Settings.Level, ct);
+            autoPages?.Reset(profile.StartPage);
+            Interlocked.Exchange(ref _reapplySleep, 1);
             _sentLooks = [];
             _sentStats = [];
         }
@@ -355,9 +455,9 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     /// <summary>Envoie les retours d'état qui ont changé.</summary>
     private async Task SendLooksAsync(DeckClient client, CancellationToken ct)
     {
-        if (obsState is null && timerState is null && volumes is null) return;
+        if (obsState is null && timerState is null && volumes is null && nowPlaying is null) return;
         var looks = ButtonLooks.Compute(currentProfile(), obsState?.Invoke() ?? new ObsState(), DateTime.UtcNow, timerState?.Invoke(),
-                                        volumes?.Invoke());
+                                        volumes?.Invoke(), nowPlaying?.Invoke());
         foreach (var id in _sentLooks.Keys.Except(looks.Keys).ToList())
         {
             await client.SetStateAsync(new ButtonState(id, Clear: true), ct);
@@ -389,6 +489,17 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         {
             case FrameType.Button:
                 var button = DeckClient.FromJson<ButtonEvent>(frame.Payload);
+                if (button is { Ev: "diag" })
+                {
+                    DiagTouched?.Invoke(button.X, button.Y);
+                    break;
+                }
+                if (button is { Ev: "wake" })
+                {
+                    sleep?.Touched();
+                    WriteLog("Horloge touchée : écran de l'appareil rallumé");
+                    break;
+                }
                 if (button is not { Ev: "click" or "long" }) break;
                 sleep?.Touched();
                 if (_screenOff) WriteLog("Écran de l'appareil touché pendant la veille : rallumé sans lancer la touche");
@@ -396,6 +507,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 break;
             case FrameType.Page:
                 sleep?.Touched();
+                if (DeckClient.FromJson<PageEvent>(frame.Payload) is { Page: { Length: > 0 } shown }) autoPages?.DevicePage(shown);
                 WriteLog($"Page : {DeckClient.Text(frame.Payload)}");
                 break;
             case FrameType.Log:
@@ -436,11 +548,15 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         });
     }
 
+    private sealed record PageEvent(string? Page);
+
     private void SetAsleep(bool asleep)
     {
+        _sleepMode = null;
+        _clockSent = "";
+        _screenOff = false;
         if (_asleep == asleep) return;
         _asleep = asleep;
-        _screenOff = false;
         SleepChanged?.Invoke(asleep);
     }
 

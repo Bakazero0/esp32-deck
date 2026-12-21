@@ -20,4 +20,7 @@ void ack(uint8_t seq, const char *err = nullptr);
 void emitJson(uint8_t type, const JsonDocument &doc);
 void log(const char *level, const char *fmt, ...);
 
+// Derniers messages de log, même ceux émis avant que le PC soit là (diagnostic)
+void recentLogs(JsonArray out);
+
 }  // namespace pclink

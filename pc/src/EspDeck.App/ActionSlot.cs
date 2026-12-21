@@ -188,6 +188,9 @@ public sealed partial class ActionSlot : ObservableObject
 
     public bool IsHotkey => Kind == ActionKind.Hotkey;
     public bool IsMedia => Kind == ActionKind.Media;
+
+    /// <summary>Touche lecture / pause : elle montre le morceau en cours.</summary>
+    public bool IsPlayPause => Value is MediaAction { Command: MediaCommand.PlayPause } && Role == SlotRole.Main;
     public bool IsVolume => Kind == ActionKind.Volume;
     public bool IsLaunch => Kind == ActionKind.Launch;
     public bool IsUrl => Kind == ActionKind.Url;

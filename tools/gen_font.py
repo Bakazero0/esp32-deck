@@ -1,6 +1,8 @@
 """Generate an LVGL 8 bitmap font (.c) from a TTF, with French accents.
 
-Usage: python tools/gen_font.py <font.ttf> <size> <name> <out.c> [fallback]
+Usage: python tools/gen_font.py <font.ttf> <size> <name> <out.c> [fallback] [--digits]
+
+--digits keeps only the space, the digits and ":" (big clock font).
 
 Latin glyphs come from the TTF; LVGL symbols (LV_SYMBOL_*) are taken from the
 optional fallback font, e.g. lv_font_montserrat_16.
@@ -41,8 +43,12 @@ def pack(px):
 
 
 def main():
-    ttf, size, name, out = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
-    fallback = sys.argv[5] if len(sys.argv) > 5 else None
+    global RANGES, EXTRA
+    args = [a for a in sys.argv[1:] if a != "--digits"]
+    if "--digits" in sys.argv:
+        RANGES, EXTRA = [(0x20, 0x3A)], []
+    ttf, size, name, out = args[0], int(args[1]), args[2], args[3]
+    fallback = args[4] if len(args) > 4 else None
     font = ImageFont.truetype(ttf, size)
     ascent, descent = font.getmetrics()
 
@@ -78,12 +84,10 @@ def main():
         )
     lines += ["};", ""]
 
-    extra_ofs = ", ".join(str(cp - EXTRA[0]) for cp in EXTRA)
-    lines += [
-        f"static const uint16_t extra_list[] = {{{extra_ofs}}};",
-        "",
-        "static const lv_font_fmt_txt_cmap_t cmaps[] = {",
-    ]
+    if EXTRA:
+        extra_ofs = ", ".join(str(cp - EXTRA[0]) for cp in EXTRA)
+        lines += [f"static const uint16_t extra_list[] = {{{extra_ofs}}};", ""]
+    lines += ["static const lv_font_fmt_txt_cmap_t cmaps[] = {"]
     glyph_id = 1
     for a, b in RANGES:
         n = b - a + 1
@@ -93,10 +97,13 @@ def main():
             ".type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY},"
         )
         glyph_id += n
+    if EXTRA:
+        lines.append(
+            f"    {{.range_start = {EXTRA[0]}, .range_length = {EXTRA[-1] - EXTRA[0] + 1}, "
+            f".glyph_id_start = {glyph_id}, .unicode_list = extra_list, .glyph_id_ofs_list = NULL, "
+            f".list_length = {len(EXTRA)}, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY}},"
+        )
     lines += [
-        f"    {{.range_start = {EXTRA[0]}, .range_length = {EXTRA[-1] - EXTRA[0] + 1}, "
-        f".glyph_id_start = {glyph_id}, .unicode_list = extra_list, .glyph_id_ofs_list = NULL, "
-        f".list_length = {len(EXTRA)}, .type = LV_FONT_FMT_TXT_CMAP_SPARSE_TINY}},",
         "};",
         "",
         "static lv_font_fmt_txt_glyph_cache_t cache;",
@@ -107,7 +114,7 @@ def main():
         "    .cmaps = cmaps,",
         "    .kern_dsc = NULL,",
         "    .kern_scale = 0,",
-        f"    .cmap_num = {len(RANGES) + 1},",
+        f"    .cmap_num = {len(RANGES) + (1 if EXTRA else 0)},",
         f"    .bpp = {BPP},",
         "    .kern_classes = 0,",
         "    .bitmap_format = 0,",

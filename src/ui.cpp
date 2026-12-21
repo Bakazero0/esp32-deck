@@ -700,11 +700,133 @@ bool showPage(const char *id) {
   return true;
 }
 
+// --- Mire de diagnostic ---
+// Bandes rouge, verte, bleue (de haut en bas) pour vérifier les couleurs, et quatre cibles
+// numérotées dans les coins : le PC compare les positions touchées à celles des cibles.
+static lv_obj_t *diagPanel = nullptr, *diagDot = nullptr;
+
+static void diagTouched(lv_event_t *) {
+  lv_point_t p;
+  lv_indev_get_point(lv_indev_get_act(), &p);
+  if (diagDot) {
+    lv_obj_set_pos(diagDot, p.x - 8, p.y - 8);
+    lv_obj_clear_flag(diagDot, LV_OBJ_FLAG_HIDDEN);
+  }
+  JsonDocument doc;
+  doc["page"] = "";
+  doc["btn"] = "diag";
+  doc["ev"] = "diag";
+  doc["x"] = p.x;
+  doc["y"] = p.y;
+  pclink::emitJson(proto::BUTTON, doc);
+}
+
+static lv_obj_t *diagBox(lv_obj_t *parent, int x, int y, int w, int h, uint32_t color) {
+  lv_obj_t *box = lv_obj_create(parent);
+  lv_obj_remove_style_all(box);
+  lv_obj_set_pos(box, x, y);
+  lv_obj_set_size(box, w, h);
+  lv_obj_set_style_bg_color(box, lv_color_hex(color), 0);
+  lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+  lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);
+  return box;
+}
+
+void showDiagScreen(bool on) {
+  if (!on) {
+    if (diagPanel) lv_obj_del(diagPanel);
+    diagPanel = diagDot = nullptr;
+    return;
+  }
+  if (diagPanel) return;
+  diagPanel = diagBox(lv_layer_top(), 0, 0, 480, 480, 0x000000);
+  lv_obj_add_flag(diagPanel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(diagPanel, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(diagPanel, diagTouched, LV_EVENT_PRESSED, nullptr);
+
+  diagBox(diagPanel, 90, 120, 300, 70, 0xff0000);
+  diagBox(diagPanel, 90, 205, 300, 70, 0x00ff00);
+  diagBox(diagPanel, 90, 290, 300, 70, 0x0000ff);
+
+  // Cibles : centres à 40 px des bords, dans l'ordre des aiguilles d'une montre
+  static const int16_t cx[4] = {40, 440, 440, 40}, cy[4] = {40, 40, 440, 440};
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *target = diagBox(diagPanel, cx[i] - 26, cy[i] - 26, 52, 52, 0xffffff);
+    lv_obj_t *n = lv_label_create(target);
+    lv_obj_set_style_text_font(n, &deck_font_22, 0);
+    lv_obj_set_style_text_color(n, lv_color_hex(0x000000), 0);
+    lv_label_set_text_fmt(n, "%d", i + 1);
+    lv_obj_center(n);
+  }
+
+  lv_obj_t *title = lv_label_create(diagPanel);
+  lv_obj_set_style_text_font(title, &deck_font_16, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(C_TEXT), 0);
+  lv_label_set_text(title, "Diagnostic");
+  lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 70);
+
+  diagDot = diagBox(diagPanel, 0, 0, 16, 16, 0xffd400);
+  lv_obj_set_style_radius(diagDot, 8, 0);
+  lv_obj_add_flag(diagDot, LV_OBJ_FLAG_HIDDEN);
+}
+
+// --- Horloge de veille ---
+// Heure et date viennent du PC, qui les renvoie à chaque minute. Toucher l'écran prévient le PC,
+// qui rallume l'écran et retire l'horloge.
+static lv_obj_t *clockPanel = nullptr, *clockTime = nullptr, *clockDate = nullptr;
+
+static void hideClock() {
+  if (clockPanel) lv_obj_del(clockPanel);
+  clockPanel = clockTime = clockDate = nullptr;
+}
+
+static void clockTouched(lv_event_t *) {
+  JsonDocument doc;
+  doc["page"] = current >= 0 ? pages[current].id.c_str() : "";
+  doc["btn"] = "";
+  doc["ev"] = "wake";
+  pclink::emitJson(proto::BUTTON, doc);
+}
+
+bool setClock(const uint8_t *json, size_t len) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json, len)) return false;
+  if (!(doc["show"] | false)) {
+    hideClock();
+    return true;
+  }
+  if (!clockPanel) {
+    clockPanel = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(clockPanel);
+    lv_obj_set_size(clockPanel, 480, 480);
+    lv_obj_set_style_bg_color(clockPanel, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(clockPanel, LV_OPA_COVER, 0);
+    lv_obj_add_flag(clockPanel, LV_OBJ_FLAG_CLICKABLE);  // les touches dessous ne reçoivent rien
+    lv_obj_clear_flag(clockPanel, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(clockPanel, clockTouched, LV_EVENT_PRESSED, nullptr);
+
+    clockTime = lv_label_create(clockPanel);
+    lv_obj_set_style_text_font(clockTime, &deck_clock_150, 0);
+    lv_obj_set_style_text_color(clockTime, lv_color_hex(C_TEXT), 0);
+    lv_obj_align(clockTime, LV_ALIGN_CENTER, 0, -24);
+
+    clockDate = lv_label_create(clockPanel);
+    lv_obj_set_style_text_font(clockDate, &deck_font_22, 0);
+    lv_obj_set_style_text_color(clockDate, lv_color_hex(C_MUTED), 0);
+    lv_obj_align(clockDate, LV_ALIGN_CENTER, 0, 80);
+  }
+  lv_label_set_text(clockTime, doc["time"] | "");
+  lv_label_set_text(clockDate, doc["date"] | "");
+  return true;
+}
+
 void setConnected(bool value) {
   connected = value;
   if (connected) {
     hideHelp();
   } else {
+    hideClock();  // l'heure n'avancerait plus
+    showDiagScreen(false);
     if (current < 0) showHelp();
     states.clear();  // les retours d'etat n'ont plus de sens sans le PC
     statValues.clear();

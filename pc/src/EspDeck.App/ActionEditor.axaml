@@ -23,6 +23,8 @@
 
     <ComboBox x:Name="MediaBox" ItemsSource="{x:Static app:ActionSlot.MediaCommands}" SelectedItem="{Binding Media}" IsVisible="{Binding IsMedia}"
               DisplayMemberBinding="{Binding Text, DataType=app:MediaOption}" HorizontalAlignment="Stretch" />
+    <TextBlock x:Name="PlayPauseHint" Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsPlayPause}"
+               Text="Sur l'appareil, la touche montre le titre en cours (Spotify, YouTube, lecteur vidéo…), en bleu pendant la lecture." />
 
     <StackPanel Spacing="8" IsVisible="{Binding IsVolume}">
       <ComboBox x:Name="AudioAppBox" ItemsSource="{Binding AudioApps}" SelectedItem="{Binding AudioApp}" PlaceholderText="Application"

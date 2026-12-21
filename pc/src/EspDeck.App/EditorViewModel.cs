@@ -214,6 +214,76 @@ public sealed partial class EditorViewModel : ObservableObject
         if (_work.Brightness != brightness) BrightnessChanged?.Invoke(_work.Brightness);
     }
 
+    // --- Page ouverte avec un programme ---
+
+    /// <summary>Programmes qui ont une fenêtre ouverte ; null si ce n'est pas pris en charge.</summary>
+    public Func<IReadOnlyList<RunningApp>>? ListRunningApps { get; set; }
+
+    // Noms lisibles des programmes déjà vus : un programme fermé garde le sien
+    private readonly Dictionary<string, string> _appTitles = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<RunningApp> RunningApps { get; private set; } = [];
+
+    /// <summary>Relit les programmes ouverts (à l'ouverture de la liste).</summary>
+    public void RefreshRunningApps()
+    {
+        try
+        {
+            RunningApps = ListRunningApps?.Invoke() ?? [];
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            RunningApps = [];
+        }
+        foreach (var app in RunningApps) _appTitles[app.Name] = app.Title;
+        OnPropertyChanged(nameof(RunningApps));
+        OnPropertyChanged(nameof(HasNoRunningApps));
+    }
+
+    public bool HasNoRunningApps => RunningApps.Count == 0;
+
+    public string TitleOf(string app) => _appTitles.GetValueOrDefault(app, app);
+
+    /// <summary>Programmes qui ouvrent la page affichée, avec leur nom lisible.</summary>
+    public IReadOnlyList<RunningApp> PageApps => (_page.Apps ?? []).Select(a => new RunningApp(a, TitleOf(a))).ToList();
+
+    public bool HasPageApps => _page.Apps is { Count: > 0 };
+
+    public string PageAppsText => HasPageApps ? "S'ouvre avec " + string.Join(", ", PageApps.Select(a => a.Title)) : "";
+
+    /// <summary>Lie un programme à la page affichée ; il quitte la page qui l'avait.</summary>
+    public void AddPageApp(RunningApp app)
+    {
+        _appTitles[app.Name] = app.Title;
+        if (_page.OpensWith(app.Name)) return;
+        foreach (var page in _work.Pages.Where(p => p.OpensWith(app.Name)))
+        {
+            page.Apps!.RemoveAll(a => string.Equals(a, app.Name, StringComparison.OrdinalIgnoreCase));
+            if (page.Apps.Count == 0) page.Apps = null;
+        }
+        (_page.Apps ??= []).Add(app.Name);
+        ShowPageApps();
+    }
+
+    public void RemovePageApp(string app)
+    {
+        if (_page.Apps is null) return;
+        _page.Apps.RemoveAll(a => string.Equals(a, app, StringComparison.OrdinalIgnoreCase));
+        if (_page.Apps.Count == 0) _page.Apps = null;
+        ShowPageApps();
+    }
+
+    /// <summary>Page qu'un programme ouvre déjà, s'il en a une autre que celle affichée.</summary>
+    public string? OtherPageOf(string app) => _work.Pages.FirstOrDefault(p => p != _page && p.OpensWith(app))?.Name;
+
+    private void ShowPageApps()
+    {
+        OnPropertyChanged(nameof(PageApps));
+        OnPropertyChanged(nameof(HasPageApps));
+        OnPropertyChanged(nameof(PageAppsText));
+        Touch();
+    }
+
     // --- Pages ---
 
     public PageItem? SelectedPage

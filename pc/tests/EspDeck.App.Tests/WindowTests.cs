@@ -208,6 +208,57 @@ public sealed class WindowTests : IDisposable
     });
 
     [Fact]
+    public Task AutoPage_LinksAProgramToThePage() => Run((window, vm) =>
+    {
+        var editor = vm.Editor!;
+        editor.ListRunningApps = () => [new("obs64", "OBS Studio"), new("Spotify", "Spotify")];
+        var dialog = new AutoPageWindow { DataContext = editor };
+        dialog.Show();
+        Settle();
+        Assert.Equal(2, editor.RunningApps.Count);
+
+        Named<ComboBox>(dialog, "AppBox").SelectedIndex = 0;
+        Settle();
+        Assert.Equal(["obs64"], editor.Snapshot().FindPage(editor.SelectedPage!.Page.Id)!.Apps);
+        Assert.True(editor.IsDirty);
+        Shot(dialog, "25-page-auto");
+        dialog.Close();
+        Settle();
+        Assert.True(Named<TextBlock>(window, "PageAppsText").IsVisible);
+        Assert.Equal("S'ouvre avec OBS Studio", editor.PageAppsText);
+        Shot(window, "26-page-auto-editeur");
+
+        // Un programme ne mène qu'à une page
+        editor.ShowPage(editor.Pages[^1].Page);
+        editor.AddPageApp(new("obs64", "OBS Studio"));
+        Assert.Single(editor.Snapshot().Pages, p => p.Apps is not null);
+        editor.RemovePageApp("obs64");
+        Assert.False(editor.HasPageApps);
+    });
+
+    [Fact]
+    public Task Diagnostic_WithoutBoard_WritesAReport() => Run((window, vm) =>
+    {
+        // Aucune carte : le test ne touche pas au matériel branché
+        var diag = new DiagnosticViewModel(new EspDeck.Core.DeckService(() => new(), null!), _ => throw new IOException("pas de port"),
+                                           () => ["12:00:00  Appareil trouvé"], "0.9.0", () => []);
+        var dialog = new DiagnosticWindow { DataContext = diag };
+        dialog.Show();
+        Named<TextBox>(dialog, "DescriptionBox").Text = "L'écran reste noir";
+        Shot(dialog, "27-diagnostic");
+        diag.RunAsync().GetAwaiter().GetResult();
+        Settle();
+        Assert.True(diag.IsReport);
+        Assert.Contains("== Problème décrit ==", diag.ReportText);
+        Assert.Contains("L'écran reste noir", diag.ReportText);
+        Assert.Contains("Aucune carte à puce CH340 branchée", diag.ReportText);
+        Assert.Contains("Appareil trouvé", diag.ReportText);
+        Assert.True(Named<Button>(dialog, "MailButton").IsVisible);
+        Shot(dialog, "28-diagnostic-rapport");
+        dialog.Close();
+    });
+
+    [Fact]
     public Task SleepWindow_AppliesTheSettings() => Run((window, vm) =>
     {
         Assert.Equal("PC verrouillé", Named<Button>(window, "SleepButton").IsVisible ? vm.SleepSummary : "");
@@ -218,9 +269,9 @@ public sealed class WindowTests : IDisposable
         Assert.True(Named<RadioButton>(dialog, "OffBox").IsChecked);
 
         Named<ComboBox>(dialog, "IdleBox").SelectedIndex = 2; // 10 min
-        Named<RadioButton>(dialog, "DimBox").IsChecked = true;
+        Named<RadioButton>(dialog, "ClockBox").IsChecked = true;
         Settle();
-        Assert.Equal(new EspDeck.Core.Platform.SleepSettings(true, 10, true), vm.SleepSettings);
+        Assert.Equal(new EspDeck.Core.Platform.SleepSettings(true, 10, EspDeck.Core.Platform.SleepMode.Clock), vm.SleepSettings);
         Assert.Equal("Verrouillé ou 10 min", vm.SleepSummary);
         Shot(dialog, "23-veille");
         dialog.Close();

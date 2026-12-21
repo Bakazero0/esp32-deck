@@ -40,6 +40,7 @@ Après décodage COBS :
 |--------|----------------|--------------------------------------------------|--------------|
 | `0x01` | HELLO          | `{"proto":1}`                                    | INFO         |
 | `0x02` | PING           | vide                                             | PONG         |
+| `0x03` | DIAG           | vide, ou `{"screen":true}` / `{"screen":false}` pour afficher ou retirer la mire (firmware 0.6.0 et suivants) | DIAG_INFO |
 | `0x10` | FILE_BEGIN     | `{"path":"/icons/a1b2.bin","size":27648,"sha256":"…"}` | ACK   |
 | `0x11` | FILE_CHUNK     | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
 | `0x12` | FILE_END       | vide (l'appareil vérifie taille et SHA-256)       | ACK          |
@@ -50,6 +51,7 @@ Après décodage COBS :
 | `0x21` | SET_BRIGHTNESS | `{"value":70}` (0–100)                           | ACK          |
 | `0x22` | SHOW_PAGE      | `{"page":"stream"}`                              | ACK          |
 | `0x23` | SET_STATS      | voir §5 bis (firmware 0.5.0 et suivants)         | ACK          |
+| `0x24` | SET_CLOCK      | voir §5 ter (firmware 0.6.0 et suivants)         | ACK          |
 | `0x30` | OTA_BEGIN      | `{"size":1534208,"sha256":"…","version":"0.4.0"}` | ACK         |
 | `0x31` | OTA_CHUNK      | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
 | `0x32` | OTA_END        | vide (vérifie, active la partition, redémarre)    | ACK          |
@@ -62,8 +64,9 @@ Après décodage COBS :
 | `0x81` | INFO    | `{"proto":1,"fw":"0.5.0","features":["stats"],"board":"4848S040","screen":[480,480],"fsFree":9437184,"configSha256":"…"}` — `features` : ce que le firmware sait faire en plus du protocole de base |
 | `0x82` | PONG    | vide                                                          |
 | `0x83` | ACK     | `{"ok":true}` ou `{"ok":false,"err":"sha_mismatch"}`           |
+| `0x85` | DIAG_INFO | puce, mémoire, cause du dernier démarrage, écran, tactile (adresse, identifiant, résolution, appuis, erreurs), stockage, partition et 16 derniers messages de log : voir `sendDiag` dans `src/main.cpp` |
 | `0x84` | FILES   | `{"files":[{"path":"/icons/a1b2.bin","size":12300}],"next":50}` — 50 fichiers max par réponse, `next` = `offset` suivant ou `null` |
-| `0x90` | BUTTON  | `{"page":"stream","btn":"mic","ev":"click"}` — `ev` : `down`, `up`, `click` (appui court), `long` |
+| `0x90` | BUTTON  | `{"page":"stream","btn":"mic","ev":"click"}` — `ev` : `down`, `up`, `click` (appui court), `long`, `wake` (horloge touchée, `btn` vide), `diag` (mire touchée, avec `x` et `y`) |
 | `0x91` | PAGE    | `{"page":"apps"}` (navigation faite sur l'appareil)            |
 | `0x9F` | LOG     | `{"lvl":"W","msg":"…"}`                                        |
 
@@ -145,6 +148,21 @@ sa valeur en grand. Le PC envoie les valeurs qui ont changé :
   son titre (« ‹ Statistiques ») en sert.
 - Le PC n'envoie `SET_STATS` que si `INFO.features` contient `stats` ; un ancien
   firmware répond `proto` et affiche la page vide.
+
+## 5 ter. Horloge de veille (SET_CLOCK)
+
+Pendant la veille, le PC peut couvrir l'écran d'une horloge : l'heure en
+grand, la date en dessous. Il renvoie le texte à chaque changement de minute :
+
+```json
+{"show":true,"time":"21:47","date":"lundi 21 décembre"}
+```
+
+- `{"show":false}` retire l'horloge. Elle disparaît aussi à la déconnexion.
+- La police de l'heure ne contient que les chiffres, `:` et l'espace.
+- Toucher l'horloge envoie `BUTTON` avec `"ev":"wake"` : le PC rallume l'écran
+  et retire l'horloge. Les touches dessous ne reçoivent rien.
+- Le PC n'envoie `SET_CLOCK` que si `INFO.features` contient `clock`.
 
 ## 6. Fichiers sur l'appareil
 

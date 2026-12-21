@@ -17,6 +17,14 @@ public static class ProfileEditing
         if (profile.Grid != "3x3") profile.Grid = "4x3";
         profile.Brightness = Math.Clamp(profile.Brightness, 5, 100);
 
+        // Un programme ne mène qu'à une seule page : la première qui le cite
+        var linked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var page in profile.Pages)
+        {
+            page.Apps = page.Apps?.Where(a => !string.IsNullOrWhiteSpace(a)).Select(a => a.Trim()).Where(linked.Add).ToList();
+            if (page.Apps is { Count: 0 }) page.Apps = null;
+        }
+
         foreach (var page in profile.Pages)
         {
             page.Buttons ??= [];

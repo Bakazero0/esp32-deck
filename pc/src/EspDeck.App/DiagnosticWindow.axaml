@@ -1,0 +1,74 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.DiagnosticWindow"
+        x:DataType="app:DiagnosticViewModel"
+        Title="Diagnostic de la carte"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="560" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="14">
+
+    <!-- 1. Présentation -->
+    <StackPanel x:Name="IntroPanel" Spacing="12" IsVisible="{Binding IsIntro}">
+      <TextBlock TextWrapping="Wrap"
+                 Text="Si la carte marche mal (écran noir ou mal coloré, tactile qui ne répond pas ou touche à côté, redémarrages…), ce diagnostic prépare un rapport à envoyer à SOSMika pour adapter le firmware." />
+      <TextBlock Classes="muted" TextWrapping="Wrap"
+                 Text="Le rapport contient les caractéristiques de la carte, les tests ci-après et le journal de l'application. Il ne contient ni mot de passe, ni jeton, ni votre profil. Vous pourrez le lire avant de l'envoyer." />
+      <TextBlock Text="CE QUI NE VA PAS" Classes="section" />
+      <TextBox x:Name="DescriptionBox" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="80"
+               PlaceholderText="Ex. : l'écran reste noir, les couleurs sont bizarres, le tactile répond à l'envers…" />
+      <CheckBox x:Name="BootLogBox" IsChecked="{Binding IncludeBootLog}"
+                Content="Lire aussi le démarrage de la puce (la carte redémarre)" />
+      <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+                 Text="Si la carte n'est pas reconnue comme un deck, cette lecture est faite d'office." />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Annuler" IsCancel="True" Click="OnClose" />
+        <Button x:Name="StartButton" Classes="primary" Content="Lancer le diagnostic" Click="OnStart" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- En cours -->
+    <StackPanel Spacing="10" IsVisible="{Binding IsRunning}">
+      <ProgressBar IsIndeterminate="True" />
+      <TextBlock Text="{Binding Status}" Classes="muted" />
+    </StackPanel>
+
+    <!-- 2. Couleurs -->
+    <StackPanel x:Name="ColorsPanel" Spacing="12" IsVisible="{Binding IsColors}">
+      <TextBlock Text="TEST DE L'ÉCRAN" Classes="section" />
+      <TextBlock TextWrapping="Wrap"
+                 Text="Regardez la carte : elle affiche trois bandes de couleur et quatre cibles numérotées. De haut en bas, les bandes sont :" />
+      <StackPanel Spacing="6">
+        <Button x:Name="ColorsOk" Content="Rouge, vert, bleu" Tag="rouge, vert, bleu (correct)" Click="OnColors" HorizontalAlignment="Stretch" />
+        <Button Content="Bleu, vert, rouge" Tag="bleu, vert, rouge (rouge et bleu inversés)" Click="OnColors" HorizontalAlignment="Stretch" />
+        <Button Content="D'autres couleurs, ou des couleurs délavées" Tag="autres couleurs ou couleurs délavées" Click="OnColors" HorizontalAlignment="Stretch" />
+        <Button Content="Je ne vois rien, ou l'image est brouillée" Tag="rien ou image brouillée" Click="OnColors" HorizontalAlignment="Stretch" />
+      </StackPanel>
+    </StackPanel>
+
+    <!-- 3. Tactile -->
+    <StackPanel x:Name="TouchPanel" Spacing="12" IsVisible="{Binding IsTouch}">
+      <TextBlock Text="TEST DU TACTILE" Classes="section" />
+      <TextBlock TextWrapping="Wrap"
+                 Text="Touchez les cibles de la carte une par une, dans l'ordre 1, 2, 3, 4. Un point jaune montre où la carte a senti le doigt." />
+      <TextBlock x:Name="TouchProgress" Text="{Binding TouchText}" FontWeight="SemiBold" />
+      <Button HorizontalAlignment="Right" Content="Le tactile ne répond pas, passer" Click="OnSkipTouch" />
+    </StackPanel>
+
+    <!-- 4. Rapport -->
+    <StackPanel x:Name="ReportPanel" Spacing="12" IsVisible="{Binding IsReport}">
+      <TextBlock TextWrapping="Wrap"
+                 Text="Le rapport est prêt. « Envoyer par mail » prépare un mail à SOSMika avec le rapport ; vous le relisez et l'envoyez vous-même. Vous pouvez aussi l'enregistrer et l'envoyer par Discord." />
+      <TextBox x:Name="ReportBox" Text="{Binding ReportText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="300"
+               FontFamily="Consolas, Menlo, monospace" FontSize="11" />
+      <TextBlock Text="{Binding SavedText}" Classes="muted" TextWrapping="Wrap" />
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Content="Copier" Click="OnCopy" />
+        <Button Content="Fermer" Click="OnClose" />
+        <Button x:Name="SaveButton" Content="Enregistrer le rapport" Click="OnSave" />
+        <Button x:Name="MailButton" Classes="primary" Content="Envoyer par mail" Click="OnMail" />
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</Window>

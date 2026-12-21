@@ -6,6 +6,7 @@ public enum FrameType : byte
     // PC -> appareil
     Hello = 0x01,
     Ping = 0x02,
+    Diag = 0x03,
     FileBegin = 0x10,
     FileChunk = 0x11,
     FileEnd = 0x12,
@@ -16,6 +17,7 @@ public enum FrameType : byte
     SetBrightness = 0x21,
     ShowPage = 0x22,
     SetStats = 0x23,
+    SetClock = 0x24,
     OtaBegin = 0x30,
     OtaChunk = 0x31,
     OtaEnd = 0x32,
@@ -26,6 +28,7 @@ public enum FrameType : byte
     Pong = 0x82,
     Ack = 0x83,
     Files = 0x84,
+    DiagInfo = 0x85,
     Button = 0x90,
     Page = 0x91,
     Log = 0x9F,

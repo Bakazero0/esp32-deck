@@ -2,6 +2,21 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.9.0
+
+### Logiciel
+
+- Page automatique : une page peut s'ouvrir toute seule sur l'appareil quand un programme passe au premier plan (un jeu, OBS, Photoshop…), puis l'appareil revient à la page d'avant quand on le quitte. Réglage : menu « ••• » de la page → « Ouvrir avec un programme… », en choisissant parmi les programmes ouverts. Changer de page à la main sur l'appareil annule le retour.
+- Musique en cours : la touche « Lecture / pause » montre le titre du morceau ou de la vidéo en cours (Spotify, YouTube dans le navigateur, lecteur vidéo…), en bleu pendant la lecture. C'est la lecture que Windows affiche dans son panneau du volume.
+- Horloge de veille : en veille, l'écran peut afficher l'heure en grand et la date, au lieu de s'éteindre (« Veille de l'écran » → « Afficher l'heure en grand »). Toucher l'horloge rallume l'écran. Demande le firmware 0.6.0.
+- Diagnostic de la carte (menu « ••• » → « Diagnostic de la carte… ») : si la carte marche mal, le logiciel prépare un rapport à envoyer (fichier sur le Bureau). Il contient les caractéristiques de la carte, un test des couleurs, un test du tactile qui repère un tactile inversé ou décalé, le journal de démarrage de la puce si le firmware ne répond pas, et le journal de l'application. Ni mot de passe, ni jeton, ni profil ; le nom de la session Windows est masqué. « Envoyer par mail » ouvre un mail prêt à envoyer à SOSMika, rapport joint avec une messagerie installée (Outlook, Thunderbird…), à joindre soi-même sinon.
+- Le logiciel demande maintenant Windows 10 version 1809 ou plus récente.
+
+### Firmware 0.6.0
+
+- Horloge plein écran pour la veille (commande SET_CLOCK), avec de gros chiffres (police Inter, licence SIL OFL 1.1).
+- Diagnostic (commande DIAG) : caractéristiques de la carte, mire de couleurs et de cibles à toucher, derniers messages, même ceux d'avant la connexion du PC. Le tactile compte ses appuis et ses lectures ratées, et un tactile introuvable est signalé au démarrage.
+
 ## 0.8.0
 
 ### Logiciel

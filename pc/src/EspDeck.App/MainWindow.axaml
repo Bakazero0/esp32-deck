@@ -123,6 +123,7 @@
                 <MenuItem Header="Lancer au démarrage de Windows" ToggleType="CheckBox" IsChecked="{Binding AutoStart, Mode=TwoWay}"
                           IsVisible="{Binding CanAutoStart}" />
                 <MenuItem Header="Installer ou restaurer une carte…" Click="OnInstall" />
+                <MenuItem Header="Diagnostic de la carte…" Click="OnDiagnostic" />
                 <MenuItem Header="Rechercher des mises à jour" Command="{Binding Updates.CheckNowCommand}" />
               </MenuFlyout>
             </Button.Flyout>
@@ -335,6 +336,8 @@
               <TextBox x:Name="PageTitle" Classes="title" Text="{Binding Editor.PageName}" MaxLength="30"
                        PlaceholderText="Nom de la page" ToolTip.Tip="Cliquez pour renommer la page" Margin="-7,0,10,0" />
               <TextBlock Text="{Binding Editor.PageInfo}" Classes="muted" />
+              <TextBlock x:Name="PageAppsText" Text="{Binding Editor.PageAppsText, FallbackValue=''}" Foreground="#5aa9ff" FontSize="12"
+                         IsVisible="{Binding Editor.HasPageApps, FallbackValue=False}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
             </StackPanel>
             <Border Grid.Column="1" Background="{StaticResource FieldBg}" BorderBrush="{StaticResource TileLine}" BorderThickness="1"
                     CornerRadius="8" Padding="3" VerticalAlignment="Center" IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}">
@@ -349,6 +352,7 @@
                   <MenuItem Header="Monter" Command="{Binding Editor.MovePageUpCommand}" />
                   <MenuItem Header="Descendre" Command="{Binding Editor.MovePageDownCommand}" />
                   <MenuItem Header="Afficher au démarrage de l'appareil" Command="{Binding Editor.MakeStartPageCommand}" />
+                  <MenuItem Header="Ouvrir avec un programme…" Click="OnAutoPage" />
                   <MenuItem Header="Transformer en page principale" Command="{Binding Editor.MakeRootPageCommand}" />
                   <Separator />
                   <MenuItem Header="Supprimer la page…" Click="OnRemovePage" />

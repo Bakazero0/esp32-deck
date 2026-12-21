@@ -13,6 +13,7 @@ enum Type : uint8_t {
   // PC -> appareil
   HELLO = 0x01,
   PING = 0x02,
+  DIAG = 0x03,
   FILE_BEGIN = 0x10,
   FILE_CHUNK = 0x11,
   FILE_END = 0x12,
@@ -23,6 +24,7 @@ enum Type : uint8_t {
   SET_BRIGHTNESS = 0x21,
   SHOW_PAGE = 0x22,
   SET_STATS = 0x23,
+  SET_CLOCK = 0x24,
   OTA_BEGIN = 0x30,
   OTA_CHUNK = 0x31,
   OTA_END = 0x32,
@@ -33,6 +35,7 @@ enum Type : uint8_t {
   PONG = 0x82,
   ACK = 0x83,
   FILES = 0x84,
+  DIAG_INFO = 0x85,
   BUTTON = 0x90,
   PAGE = 0x91,
   LOG = 0x9F,

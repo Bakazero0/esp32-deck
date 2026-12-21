@@ -11,6 +11,12 @@ public sealed record DeckInfo(
 {
     /// <summary>Le firmware sait afficher une page de statistiques (0.5.0 et suivants).</summary>
     public bool HasStats => Features?.Contains("stats") == true;
+
+    /// <summary>Le firmware répond au diagnostic (0.6.0 et suivants).</summary>
+    public bool HasDiag => Features?.Contains("diag") == true;
+
+    /// <summary>Le firmware sait afficher l'horloge de veille (0.6.0 et suivants).</summary>
+    public bool HasClock => Features?.Contains("clock") == true;
 }
 
 /// <summary>Valeur d'une statistique (SET_STATS). <paramref name="Style"/> : normal, muted, accent ou alert.</summary>
@@ -18,7 +24,8 @@ public sealed record StatItem(string Id, string Value, string Style);
 
 public sealed record DeckFile(string Path, long Size);
 
-public sealed record ButtonEvent(string Page, string Btn, string Ev);
+/// <param name="X">Position touchée, pour la mire de diagnostic ("ev":"diag").</param>
+public sealed record ButtonEvent(string Page, string Btn, string Ev, int X = 0, int Y = 0);
 
 /// <summary>Surcharge d'apparence d'une touche (SET_STATE). Les champs null ne sont pas modifiés.</summary>
 public sealed record ButtonState(string Btn, string? Style = null, string? Label = null, string? Icon = null, bool? Clear = null);
@@ -40,6 +47,14 @@ public sealed class DeckClient(DeckLink link)
         var frame = await link.RequestAsync(FrameType.Hello, ToJson(new { proto = ProtocolVersion }), attempts, timeout, ct);
         if (frame.Type != FrameType.Info) throw new DeckException($"réponse inattendue : {frame.Type}");
         return JsonSerializer.Deserialize<DeckInfo>(frame.Payload, Json)!;
+    }
+
+    /// <summary>Ce que le firmware sait de la carte (JSON) ; <paramref name="screen"/> affiche ou retire la mire.</summary>
+    public async Task<string> DiagAsync(bool? screen = null, CancellationToken ct = default)
+    {
+        var frame = await link.RequestAsync(FrameType.Diag, screen is null ? default : ToJson(new { screen }), ct: ct);
+        if (frame.Type != FrameType.DiagInfo) ThrowIfError(frame);
+        return Encoding.UTF8.GetString(frame.Payload);
     }
 
     public async Task PingAsync(CancellationToken ct = default)
@@ -83,6 +98,10 @@ public sealed class DeckClient(DeckLink link)
 
     public Task SetBrightnessAsync(int percent, CancellationToken ct = default) =>
         AckAsync(FrameType.SetBrightness, ToJson(new { value = percent }), ct);
+
+    /// <summary>Horloge plein écran ; sans heure, la retire.</summary>
+    public Task SetClockAsync(string? time, string date = "", CancellationToken ct = default) =>
+        AckAsync(FrameType.SetClock, time is null ? ToJson(new { show = false }) : ToJson(new { show = true, time, date }), ct);
 
     public Task ShowPageAsync(string page, CancellationToken ct = default) =>
         AckAsync(FrameType.ShowPage, ToJson(new { page }), ct);

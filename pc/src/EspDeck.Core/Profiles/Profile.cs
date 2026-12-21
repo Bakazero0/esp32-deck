@@ -32,6 +32,14 @@ public sealed class PageDef
     public List<string>? Stats { get; set; }
 
     [JsonIgnore] public bool IsStats => Stats is not null;
+
+    /// <summary>
+    /// Programmes (nom du processus, sans ".exe") qui affichent cette page sur l'appareil quand leur fenêtre
+    /// passe au premier plan.
+    /// </summary>
+    public List<string>? Apps { get; set; }
+
+    public bool OpensWith(string app) => Apps?.Contains(app, StringComparer.OrdinalIgnoreCase) == true;
 }
 
 public sealed class ButtonDef

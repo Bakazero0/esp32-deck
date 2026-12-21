@@ -24,7 +24,7 @@ public sealed class SettingsStore(string folder)
         bool ObsEnabled = false, string ObsHost = "127.0.0.1", int ObsPort = 4455, string ObsPassword = "",
         string? TwitchAccess = null, string? TwitchRefresh = null, string? TwitchLastSub = null,
         string TimerFormat = TimerSettings.DefaultFormat, string TimerEndText = "", bool TimerAutoStart = true,
-        bool SleepOnLock = true, int SleepIdleMinutes = 0, bool SleepDimOnly = false);
+        bool SleepOnLock = true, int SleepIdleMinutes = 0, bool SleepDimOnly = false, string? SleepMode = null);
 
     /// <summary>Réglages par défaut si le fichier manque ou est illisible.</summary>
     public ObsSettings LoadObs()
@@ -74,11 +74,18 @@ public sealed class SettingsStore(string folder)
     public SleepSettings LoadSleep()
     {
         var s = Read();
-        return new SleepSettings(s.SleepOnLock, Math.Clamp(s.SleepIdleMinutes, 0, 24 * 60), s.SleepDimOnly);
+        // SleepDimOnly : réglage de la version 0.8.0, avant l'horloge
+        var mode = Enum.TryParse<SleepMode>(s.SleepMode, ignoreCase: true, out var m) ? m
+            : s.SleepDimOnly ? Platform.SleepMode.Dim : Platform.SleepMode.Off;
+        return new SleepSettings(s.SleepOnLock, Math.Clamp(s.SleepIdleMinutes, 0, 24 * 60), mode);
     }
 
     public void SaveSleep(SleepSettings t) =>
-        Update(s => s with { SleepOnLock = t.OnLock, SleepIdleMinutes = t.IdleMinutes, SleepDimOnly = t.DimOnly });
+        Update(s => s with
+        {
+            SleepOnLock = t.OnLock, SleepIdleMinutes = t.IdleMinutes, SleepDimOnly = t.Mode == Platform.SleepMode.Dim,
+            SleepMode = t.Mode.ToString(),
+        });
 
     private Stored Read()
     {

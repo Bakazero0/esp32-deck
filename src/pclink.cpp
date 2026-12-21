@@ -156,12 +156,23 @@ void emitJson(uint8_t type, const JsonDocument &doc) {
   Serial.write(txBuf, n);
 }
 
+static const int LOG_KEEP = 16;
+static char logRing[LOG_KEEP][112];
+static int logNext = 0, logCount = 0;
+
+void recentLogs(JsonArray out) {
+  for (int i = 0; i < logCount; i++) out.add(logRing[(logNext - logCount + i + LOG_KEEP) % LOG_KEEP]);
+}
+
 void log(const char *level, const char *fmt, ...) {
   char msg[200];
   va_list args;
   va_start(args, fmt);
   vsnprintf(msg, sizeof(msg), fmt, args);
   va_end(args);
+  snprintf(logRing[logNext], sizeof(logRing[0]), "%lus %s %s", (unsigned long)(millis() / 1000), level, msg);
+  logNext = (logNext + 1) % LOG_KEEP;
+  if (logCount < LOG_KEEP) logCount++;
   JsonDocument doc;
   doc["lvl"] = level;
   doc["msg"] = msg;

@@ -23,8 +23,11 @@
       <TextBlock Text="EN VEILLE" Classes="section" />
       <RadioButton x:Name="OffBox" GroupName="SleepMode" Content="Éteindre l'écran" IsCheckedChanged="OnSettingsChanged" />
       <RadioButton x:Name="DimBox" GroupName="SleepMode" Content="Baisser la luminosité à 10 %" IsCheckedChanged="OnSettingsChanged" />
+      <RadioButton x:Name="ClockBox" GroupName="SleepMode" Content="Afficher l'heure en grand" IsCheckedChanged="OnSettingsChanged" />
       <TextBlock Classes="muted" TextWrapping="Wrap"
-                 Text="Écran éteint, toucher l'appareil le rallume sans lancer l'action de la touche. Écran baissé, la touche marche directement. L'écran se rallume aussi dès que vous revenez sur l'ordinateur." />
+                 Text="Écran éteint ou horloge : toucher l'appareil le rallume sans lancer l'action de la touche. Écran baissé : la touche marche directement. L'écran se rallume aussi dès que vous revenez sur l'ordinateur." />
+      <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+                 Text="L'horloge demande le firmware 0.6.0 ou plus récent ; avant, l'écran s'éteint." />
     </StackPanel>
 
     <TextBlock x:Name="Unsupported" Classes="error" TextWrapping="Wrap" IsVisible="False"
