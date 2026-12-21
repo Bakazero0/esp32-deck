@@ -1,0 +1,12 @@
+{
+  "boards": [
+    {
+      "id": "guition-4848s040",
+      "name": "Guition ESP32-4848S040",
+      "status": "validee",
+      "added": "2026-12-14",
+      "notes": "Carte de référence du projet. Écran 480×480 ST7701 (réglages type 9), tactile GT911, port USB-série CH340.",
+      "signature": { "chip": "ESP32-S3", "flashMb": 16, "psramMb": 8, "touch": "GT911 911" }
+    }
+  ]
+}

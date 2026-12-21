@@ -2,6 +2,12 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.9.1
+
+### Logiciel
+
+- Liste des cartes compatibles ([docs/cartes.md](docs/cartes.md)) : le diagnostic compare la carte branchée à cette liste (puce, flash, PSRAM, tactile) et dit si elle est reconnue. Une carte absente de la liste, ou qui échoue aux tests, est signalée dans le rapport, qui sert alors à la déclarer. La liste à jour est lue sur GitHub : une carte ajoutée est reconnue sans attendre une nouvelle version du logiciel.
+
 ## 0.9.0
 
 ### Logiciel

@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Flashing/stub-esp32s3.json" LogicalName="stub-esp32s3.json" />
+    <EmbeddedResource Include="../../../docs/cartes.json" LogicalName="cartes.json" Link="Diagnostics/cartes.json" />
     <None Update="Flashing/stub-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" TargetPath="licences/esp-flasher-stub.txt" />
   </ItemGroup>
 

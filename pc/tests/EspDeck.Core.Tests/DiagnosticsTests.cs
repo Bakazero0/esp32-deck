@@ -65,4 +65,60 @@ public class DiagnosticsTests
         Assert.Contains("%USERPROFILE%", text);
         if (Environment.UserName.Length >= 3) Assert.DoesNotContain(Environment.UserName, text, StringComparison.OrdinalIgnoreCase);
     }
+
+    private const string Reference = """
+        {"fw":"0.6.0","chip":{"model":"ESP32-S3","rev":2},"mem":{"flash":16777216,"psram":7602176},
+         "touch":{"addr":93,"id":"911?","xMax":1024,"yMax":600}}
+        """;
+
+    [Fact]
+    public void BoardSignature_ReadsWhatTheFirmwareMeasures()
+    {
+        Assert.Equal(new BoardSignature("ESP32-S3", 16, 8, "GT911 911"), BoardSignature.FromDiag(Reference));
+        Assert.Equal("aucun", BoardSignature.FromDiag(Reference.Replace("\"addr\":93", "\"addr\":0"))!.Touch);
+        Assert.Null(BoardSignature.FromDiag("pas du json"));
+    }
+
+    [Fact]
+    public void BoardCatalog_ShippedListKnowsTheReferenceBoard()
+    {
+        var boards = BoardCatalog.Embedded();
+        var verdict = BoardCatalog.Judge(boards, BoardSignature.FromDiag(Reference)!, testsPassed: true);
+        Assert.StartsWith("Carte reconnue : Guition ESP32-4848S040 (compatible)", verdict.Summary);
+        Assert.False(verdict.NeedsDeclaration);
+    }
+
+    [Fact]
+    public void BoardCatalog_AsksToDeclareAnUnknownOrFailingBoard()
+    {
+        var boards = BoardCatalog.Embedded();
+        var other = BoardCatalog.Judge(boards, new BoardSignature("ESP32-S3", 8, 8, "GT911 911"), testsPassed: true);
+        Assert.True(other.NeedsDeclaration);
+        Assert.Contains("flash 8 Mo au lieu de 16 Mo", other.Summary);
+        Assert.Contains("envoyez ce rapport", other.Summary);
+
+        var failing = BoardCatalog.Judge(boards, BoardSignature.FromDiag(Reference)!, testsPassed: false);
+        Assert.True(failing.NeedsDeclaration);
+        Assert.Contains("les tests guidés échouent", failing.Summary);
+
+        var pending = BoardCatalog.Judge(
+            [new KnownBoard("x", "Carte X", "a-tester", "2026-12-22", null, new BoardSignature("ESP32-S3", 16, 8, "GT911 911"))],
+            BoardSignature.FromDiag(Reference)!, testsPassed: true);
+        Assert.True(pending.NeedsDeclaration); // à passer en « validée »
+        Assert.Contains("pas encore validée", pending.Summary);
+    }
+
+    [Fact]
+    public async Task BoardCatalog_FallsBackToTheShippedListOffline()
+    {
+        using var http = new HttpClient(new FailingHandler());
+        var boards = await BoardCatalog.LoadAsync(http);
+        Assert.Contains(boards, b => b.Id == "guition-4848s040");
+    }
+
+    private sealed class FailingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            throw new HttpRequestException("hors ligne");
+    }
 }

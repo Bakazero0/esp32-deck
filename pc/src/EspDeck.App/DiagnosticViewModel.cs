@@ -17,7 +17,8 @@ public enum DiagnosticStep { Intro, Running, Colors, Touch, Report }
 /// et, si le firmware ne répond pas, ce que dit la puce elle-même. Le rapport s'enregistre dans un fichier à envoyer.
 /// </summary>
 public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, IFlashPort> openPort,
-    Func<IReadOnlyList<string>> appLog, string appVersion, Func<IReadOnlyList<string>>? boardPorts = null) : ObservableObject
+    Func<IReadOnlyList<string>> appLog, string appVersion, Func<IReadOnlyList<string>>? boardPorts = null,
+    Func<CancellationToken, Task<IReadOnlyList<KnownBoard>>>? loadBoards = null) : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIntro), nameof(IsRunning), nameof(IsColors), nameof(IsTouch), nameof(IsReport))]
@@ -110,6 +111,7 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
     private async Task RunDeviceTestsAsync(DiagnosticReport report)
     {
         string? json = null;
+        string colors = "(test interrompu)";
         try
         {
             Status = "Lecture de l'appareil…";
@@ -117,7 +119,7 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
 
             _colors = new TaskCompletionSource<string>();
             Step = DiagnosticStep.Colors;
-            var colors = await _colors.Task;
+            colors = await _colors.Task;
 
             _touches.Clear();
             ShowTouchProgress();
@@ -149,6 +151,10 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
             return;
         }
 
+        bool? testsPassed = colors.EndsWith("(correct)") && TouchCheck.Analyze(_touches).StartsWith("tactile correct") ? true
+            : colors == "(test interrompu)" || _touches.Count < TouchCheck.Targets.Length ? null : false;
+        await AddCompatibilityAsync(report, json, testsPassed);
+
         try
         {
             var diag = DeviceDiag.Parse(json);
@@ -162,6 +168,18 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
             report.Add("Appareil", $"Réponse illisible : {e.Message}");
         }
         report.Add("Données brutes de l'appareil", json);
+    }
+
+    /// <summary>La carte est-elle dans la liste des cartes compatibles ? Sinon, la fiche à y ajouter.</summary>
+    private async Task AddCompatibilityAsync(DiagnosticReport report, string json, bool? testsPassed)
+    {
+        var signature = BoardSignature.FromDiag(json);
+        if (signature is null) return;
+        Status = "Comparaison avec la liste des cartes compatibles…";
+        var boards = await (loadBoards ?? (_ => Task.FromResult(BoardCatalog.Embedded())))(CancellationToken.None);
+        var verdict = BoardCatalog.Judge(boards, signature, testsPassed);
+        if (verdict.NeedsDeclaration) _problems.Add(verdict.Summary);
+        report.Add("Compatibilité", verdict.Summary, $"Signature : {signature.ToJson()}");
     }
 
     /// <summary>Ce que dit la puce elle-même : journal de démarrage, modèle et mémoire. Redémarre la carte.</summary>

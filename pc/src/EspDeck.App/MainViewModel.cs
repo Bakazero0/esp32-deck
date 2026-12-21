@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EspDeck.Core;
 using EspDeck.Core.Actions;
+using EspDeck.Core.Diagnostics;
 using EspDeck.Core.Flashing;
 using EspDeck.Core.Icons;
 using EspDeck.Core.Obs;
@@ -95,6 +96,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _countdownTick.Tick += (_, _) => ShowTimer();
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
+        _http = http;
         var twitchHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         twitchHttp.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         _twitch = new TwitchService(twitchHttp, TwitchService.DefaultClientId, _settings.LoadTwitch, _settings.SaveTwitch);
@@ -218,8 +220,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     // --- Diagnostic ---
 
     /// <summary>Nouveau diagnostic de la carte, à chaque ouverture de la fenêtre.</summary>
+    private readonly HttpClient _http;
+
     public DiagnosticViewModel CreateDiagnostic() => new(_deck, port => new SerialFlashPort(port),
-        () => LogLines.Reverse().ToList(), typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+        () => LogLines.Reverse().ToList(), typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?",
+        loadBoards: ct => BoardCatalog.LoadAsync(_http, ct: ct));
 
     // --- Veille de l'écran ---
 

@@ -12,12 +12,12 @@
     <!-- 1. Présentation -->
     <StackPanel x:Name="IntroPanel" Spacing="12" IsVisible="{Binding IsIntro}">
       <TextBlock TextWrapping="Wrap"
-                 Text="Si la carte marche mal (écran noir ou mal coloré, tactile qui ne répond pas ou touche à côté, redémarrages…), ce diagnostic prépare un rapport à envoyer à SOSMika pour adapter le firmware." />
+                 Text="Si la carte marche mal (écran noir ou mal coloré, tactile qui ne répond pas ou touche à côté, redémarrages…), ce diagnostic prépare un rapport à envoyer à SOSMika pour adapter le firmware. Il vérifie aussi si la carte est dans la liste des cartes compatibles : pour une carte qui n'y est pas encore, le rapport sert à la déclarer." />
       <TextBlock Classes="muted" TextWrapping="Wrap"
                  Text="Le rapport contient les caractéristiques de la carte, les tests ci-après et le journal de l'application. Il ne contient ni mot de passe, ni jeton, ni votre profil. Vous pourrez le lire avant de l'envoyer." />
       <TextBlock Text="CE QUI NE VA PAS" Classes="section" />
       <TextBox x:Name="DescriptionBox" Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" Height="80"
-               PlaceholderText="Ex. : l'écran reste noir, les couleurs sont bizarres, le tactile répond à l'envers…" />
+               PlaceholderText="Ex. : l'écran reste noir, les couleurs sont bizarres… Pour déclarer une carte qui marche : « nouvelle carte »." />
       <CheckBox x:Name="BootLogBox" IsChecked="{Binding IncludeBootLog}"
                 Content="Lire aussi le démarrage de la puce (la carte redémarre)" />
       <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
