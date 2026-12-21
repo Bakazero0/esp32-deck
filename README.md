@@ -82,6 +82,7 @@ Le profil et les icônes sont dans `%APPDATA%\EspDeck`. Le mot de passe d'OBS y 
 |---|---|
 | `src/`, `include/` | Firmware (Arduino, LVGL) |
 | `pc/` | Logiciel (C#, Avalonia) et ses tests |
+| `docs/cartes.json` | Liste des cartes compatibles, lue par le logiciel ([page lisible](docs/cartes.md)) |
 | `docs/protocole.md` | Protocole série entre la carte et le PC |
 | `tools/` | Outils de développement (Python) |
 

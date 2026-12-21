@@ -59,6 +59,7 @@ def main():
     parser.add_argument("--name", help="nom affiché, ex. « DIYmalls ESP32-4848S040C_I »")
     parser.add_argument("--validee", action="store_true", help="la carte marche (sinon : « à tester »)")
     parser.add_argument("--notes", help="remarques (écran, tactile, port USB…)")
+    parser.add_argument("--signature", help="signature JSON, à la place du rapport")
     parser.add_argument("--page", action="store_true", help="regénérer seulement docs/cartes.md")
     args = parser.parse_args()
 
@@ -68,10 +69,13 @@ def main():
         write_page(boards)
         print(f"{PAGE} regénérée ({len(boards)} carte(s))")
         return
-    if not args.report or not args.id or not args.name:
-        parser.error("il faut le rapport, --id et --name")
+    if not (args.report or args.signature) or not args.id or not args.name:
+        parser.error("il faut le rapport (ou --signature), --id et --name")
 
-    signature, passed = read_report(args.report)
+    if args.signature:
+        signature, passed = json.loads(args.signature), True
+    else:
+        signature, passed = read_report(args.report)
     name = args.name
     if args.validee and not passed:
         print("Attention : les tests guidés de ce rapport ne sont pas tous réussis.")

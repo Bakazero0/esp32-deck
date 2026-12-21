@@ -52,6 +52,20 @@ public sealed record BoardSignature(string Chip, int FlashMb, int PsramMb, strin
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, BoardCatalog.Json);
+
+    /// <summary>Relit <see cref="ToJson"/> ; null si le texte n'est pas une signature.</summary>
+    public static BoardSignature? FromJson(string json)
+    {
+        try
+        {
+            var signature = JsonSerializer.Deserialize<BoardSignature>(json, BoardCatalog.Json);
+            return signature is { Chip: not null, Touch: not null } ? signature : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>Carte de la liste des cartes compatibles (docs/cartes.json).</summary>
