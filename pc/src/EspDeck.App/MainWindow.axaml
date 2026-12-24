@@ -124,6 +124,7 @@
                           IsVisible="{Binding CanAutoStart}" />
                 <MenuItem Header="Installer ou restaurer une carte…" Click="OnInstall" />
                 <MenuItem Header="Diagnostic de la carte…" Click="OnDiagnostic" />
+                <MenuItem x:Name="FeedbackItem" Header="Signaler un bug ou proposer une idée…" Click="OnFeedback" />
                 <MenuItem Header="Rechercher des mises à jour" Command="{Binding Updates.CheckNowCommand}" />
               </MenuFlyout>
             </Button.Flyout>

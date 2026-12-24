@@ -59,15 +59,18 @@
     <!-- 4. Rapport -->
     <StackPanel x:Name="ReportPanel" Spacing="12" IsVisible="{Binding IsReport}">
       <TextBlock TextWrapping="Wrap"
-                 Text="Le rapport est prêt. « Envoyer par mail » prépare un mail à SOSMika avec le rapport ; vous le relisez et l'envoyez vous-même. Vous pouvez aussi l'enregistrer et l'envoyer par Discord." />
+                 Text="Le rapport est prêt. Relisez-le, puis « Envoyer à SOSMika » le lui transmet directement. Vous pouvez aussi l'envoyer par mail, ou l'enregistrer pour le transmettre autrement." />
       <TextBox x:Name="ReportBox" Text="{Binding ReportText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="300"
                FontFamily="Consolas, Menlo, monospace" FontSize="11" />
-      <TextBlock Text="{Binding SavedText}" Classes="muted" TextWrapping="Wrap" />
+      <TextBox x:Name="ContactBox" Text="{Binding Contact}" MaxLength="200"
+               PlaceholderText="Pour qu'on vous réponde (facultatif) : pseudo Discord ou mail" />
+      <TextBlock x:Name="SavedLine" Text="{Binding SavedText}" Classes="muted" TextWrapping="Wrap" />
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
         <Button Content="Copier" Click="OnCopy" />
         <Button Content="Fermer" Click="OnClose" />
-        <Button x:Name="SaveButton" Content="Enregistrer le rapport" Click="OnSave" />
-        <Button x:Name="MailButton" Classes="primary" Content="Envoyer par mail" Click="OnMail" />
+        <Button x:Name="SaveButton" Content="Enregistrer" Click="OnSave" />
+        <Button x:Name="MailButton" Content="Par mail" Click="OnMail" />
+        <Button x:Name="SendButton" Classes="primary" Content="Envoyer à SOSMika" Click="OnSend" IsEnabled="{Binding CanSend}" />
       </StackPanel>
     </StackPanel>
   </StackPanel>

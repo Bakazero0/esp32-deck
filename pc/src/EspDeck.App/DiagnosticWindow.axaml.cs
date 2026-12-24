@@ -52,6 +52,11 @@ public partial class DiagnosticWindow : Window
         }
     }
 
+    private async void OnSend(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm) await vm.SendAsync();
+    }
+
     private async void OnCopy(object? sender, RoutedEventArgs e)
     {
         if (ViewModel is { } vm && Clipboard is { } clipboard)

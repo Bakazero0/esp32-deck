@@ -216,6 +216,11 @@ public partial class MainWindow : Window
         if (ViewModel is { } vm) new DiagnosticWindow { DataContext = vm.CreateDiagnostic() }.ShowDialog(this);
     }
 
+    private void OnFeedback(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm) new FeedbackWindow { DataContext = vm.CreateFeedback() }.ShowDialog(this);
+    }
+
     private void OnTwitchSettings(object? sender, RoutedEventArgs e) => new TwitchWindow { DataContext = ViewModel }.ShowDialog(this);
 
     private void OnAutoPage(object? sender, RoutedEventArgs e)

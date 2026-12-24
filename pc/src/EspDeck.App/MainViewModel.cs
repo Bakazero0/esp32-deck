@@ -223,8 +223,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly HttpClient _http;
 
     public DiagnosticViewModel CreateDiagnostic() => new(_deck, port => new SerialFlashPort(port),
-        () => LogLines.Reverse().ToList(), typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?",
-        loadBoards: ct => BoardCatalog.LoadAsync(_http, ct: ct));
+        () => LogLines.Reverse().ToList(), AppVersion,
+        loadBoards: ct => BoardCatalog.LoadAsync(_http, ct: ct), sendFeedback: SendFeedbackAsync);
+
+    /// <summary>Nouveau message (bug ou idée), à chaque ouverture de la fenêtre.</summary>
+    public FeedbackViewModel CreateFeedback() => new(SendFeedbackAsync, () => LogLines.Reverse().ToList(), AppVersion);
+
+    private Task<FeedbackResult> SendFeedbackAsync(Feedback feedback, CancellationToken ct) => FeedbackSender.SendAsync(_http, feedback, ct: ct);
+
+    private static string AppVersion => typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?";
 
     // --- Veille de l'écran ---
 

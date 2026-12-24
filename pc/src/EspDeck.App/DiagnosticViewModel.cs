@@ -18,7 +18,8 @@ public enum DiagnosticStep { Intro, Running, Colors, Touch, Report }
 /// </summary>
 public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, IFlashPort> openPort,
     Func<IReadOnlyList<string>> appLog, string appVersion, Func<IReadOnlyList<string>>? boardPorts = null,
-    Func<CancellationToken, Task<IReadOnlyList<KnownBoard>>>? loadBoards = null) : ObservableObject
+    Func<CancellationToken, Task<IReadOnlyList<KnownBoard>>>? loadBoards = null,
+    Func<Feedback, CancellationToken, Task<FeedbackResult>>? sendFeedback = null) : ObservableObject
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIntro), nameof(IsRunning), nameof(IsColors), nameof(IsTouch), nameof(IsReport))]
@@ -36,6 +37,20 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
     [ObservableProperty] private string _touchText = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _savedText = "";
+    [ObservableProperty] private string _contact = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    private bool _sending;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSend))]
+    private bool _sent;
+
+    public bool CanSend => sendFeedback is not null && !Sending && !Sent;
+
+    /// <summary>Verdict de compatibilité, pour le résumé de l'envoi.</summary>
+    private string? _verdict;
 
     private TaskCompletionSource<string>? _colors;
     private TaskCompletionSource? _touchDone;
@@ -179,6 +194,7 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
         var boards = await (loadBoards ?? (_ => Task.FromResult(BoardCatalog.Embedded())))(CancellationToken.None);
         var verdict = BoardCatalog.Judge(boards, signature, testsPassed);
         if (verdict.NeedsDeclaration) _problems.Add(verdict.Summary);
+        _verdict = verdict.Summary;
         report.Add("Compatibilité", verdict.Summary, $"Signature : {signature.ToJson()}");
     }
 
@@ -244,6 +260,27 @@ public sealed partial class DiagnosticViewModel(DeckService deck, Func<string, I
         SavedText = $"Enregistré : {path}";
         Reveal(path);
         return path;
+    }
+
+    /// <summary>Envoie le rapport directement à SOSMika (relais HTTPS). En cas d'échec, le mail reste possible.</summary>
+    public async Task SendAsync()
+    {
+        if (!CanSend) return;
+        Sending = true;
+        SavedText = "Envoi…";
+        try
+        {
+            var title = _verdict ?? (_problems.Count > 0 ? _problems[0] : "Aucun problème repéré automatiquement");
+            var feedback = new Feedback(FeedbackKind.Diagnostic, Description, Contact, appVersion,
+                $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})", title, ReportText);
+            var result = await sendFeedback!(feedback, CancellationToken.None);
+            Sent = result.Sent;
+            SavedText = result.Sent ? "Rapport envoyé à SOSMika. Merci !" : result.Message + " Utilisez « Par mail » à la place.";
+        }
+        finally
+        {
+            Sending = false;
+        }
     }
 
     /// <summary>

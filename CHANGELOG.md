@@ -2,6 +2,13 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.9.2
+
+### Logiciel
+
+- Signaler un bug ou proposer une idée (menu « ••• » → « Signaler un bug ou proposer une idée… ») : le message part directement à SOSMika, sans messagerie ni compte. Le journal de l'application peut être joint à un bug, un contact (pseudo Discord ou mail) peut être laissé pour une réponse, et « Voir exactement ce qui sera envoyé » montre le texte tel qu'il part. Si l'envoi échoue, « Envoyer par mail » prend le relais.
+- Le rapport de diagnostic s'envoie de la même façon (« Envoyer à SOSMika »). L'envoi par mail reste possible.
+
 ## 0.9.1
 
 ### Logiciel

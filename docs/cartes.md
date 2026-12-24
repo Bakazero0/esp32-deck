@@ -3,7 +3,7 @@
 Cartes sur lesquelles le firmware d'ESP32 Deck a été essayé. Le logiciel compare la carte branchée à cette liste
 pendant le diagnostic (menu « ••• » → « Diagnostic de la carte… »).
 
-Votre carte n'y est pas ? Faites le diagnostic avec la carte branchée, puis « Envoyer par mail » :
+Votre carte n'y est pas ? Faites le diagnostic avec la carte branchée, puis « Envoyer à SOSMika » :
 si les tests réussissent, elle sera ajoutée ; sinon, le rapport sert à adapter le firmware.
 
 | Carte | État | Puce | Flash | PSRAM | Tactile | Ajoutée le | Remarques |

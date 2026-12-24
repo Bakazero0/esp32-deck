@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:EspDeck.App"
+        x:Class="EspDeck.App.FeedbackWindow"
+        x:DataType="app:FeedbackViewModel"
+        Title="Signaler un bug ou proposer une idée"
+        Icon="avares://EspDeck/Assets/icon.ico"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False"
+        Width="560" SizeToContent="Height">
+  <StackPanel Margin="24" Spacing="12">
+    <StackPanel Orientation="Horizontal" Spacing="16">
+      <RadioButton x:Name="BugBox" GroupName="kind" Content="Signaler un bug" IsChecked="{Binding IsBug}" />
+      <RadioButton x:Name="IdeaBox" GroupName="kind" Content="Proposer une idée" IsChecked="{Binding IsIdea}" />
+    </StackPanel>
+
+    <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding IsBug}"
+               Text="Si c'est la carte qui marche mal (écran, tactile, redémarrages), le « Diagnostic de la carte » donne plus d'informations." />
+
+    <TextBlock Text="VOTRE MESSAGE" Classes="section" />
+    <TextBox x:Name="MessageBox" Text="{Binding Message}" AcceptsReturn="True" TextWrapping="Wrap" Height="130"
+             MaxLength="5000" PlaceholderText="{Binding Placeholder}" />
+
+    <TextBlock Text="POUR VOUS RÉPONDRE (FACULTATIF)" Classes="section" />
+    <TextBox x:Name="ContactBox" Text="{Binding Contact}" MaxLength="200"
+             PlaceholderText="Pseudo Discord ou adresse mail" />
+
+    <CheckBox x:Name="LogBox" IsChecked="{Binding IncludeLog}" IsVisible="{Binding IsBug}"
+              Content="Joindre le journal de l'application (aide à trouver la cause)" />
+
+    <Expander x:Name="PreviewExpander" Header="Voir exactement ce qui sera envoyé" HorizontalAlignment="Stretch">
+      <TextBox x:Name="PreviewBox" Text="{Binding Preview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="180"
+               FontFamily="Consolas, Menlo, monospace" FontSize="11" />
+    </Expander>
+    <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12"
+               Text="Le message part à SOSMika, l'auteur d'ESP32 Deck, et n'est pas publié. Il ne contient ni mot de passe, ni jeton, ni votre profil." />
+
+    <TextBlock x:Name="StatusText" Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold"
+               IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <Button x:Name="MailButton" Content="Envoyer par mail" Click="OnMail" IsVisible="{Binding Failed}" />
+      <Button x:Name="CloseButton" Content="Fermer" IsCancel="True" Click="OnClose" />
+      <Button x:Name="SendButton" Classes="primary" Content="Envoyer à SOSMika" Click="OnSend" IsEnabled="{Binding CanSend}" />
+    </StackPanel>
+  </StackPanel>
+</Window>

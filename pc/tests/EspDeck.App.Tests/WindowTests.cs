@@ -259,6 +259,75 @@ public sealed class WindowTests : IDisposable
     });
 
     [Fact]
+    public Task Diagnostic_SendsTheReportDirectly() => Run((window, vm) =>
+    {
+        EspDeck.Core.Diagnostics.Feedback? sent = null;
+        var diag = new DiagnosticViewModel(new EspDeck.Core.DeckService(() => new(), null!), _ => throw new IOException("pas de port"),
+                                           () => [], "0.9.2", () => [],
+                                           sendFeedback: (f, _) => { sent = f; return Task.FromResult(new EspDeck.Core.Diagnostics.FeedbackResult(true, "ok")); });
+        var dialog = new DiagnosticWindow { DataContext = diag };
+        dialog.Show();
+        Named<TextBox>(dialog, "DescriptionBox").Text = "nouvelle carte";
+        diag.RunAsync().GetAwaiter().GetResult();
+        Named<TextBox>(dialog, "ContactBox").Text = "ami#1234";
+        Settle();
+        Assert.True(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled);
+        Shot(dialog, "36-diagnostic-envoi");
+
+        diag.SendAsync().GetAwaiter().GetResult();
+        Settle();
+        Assert.Equal(EspDeck.Core.Diagnostics.FeedbackKind.Diagnostic, sent!.Kind);
+        Assert.Equal("ami#1234", sent.Contact);
+        Assert.Equal(diag.ReportText, sent.Report);
+        Assert.Equal("Aucun problème repéré automatiquement", sent.Title);
+        Assert.Contains("envoyé", diag.SavedText);
+        Assert.False(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled); // pas deux fois
+        dialog.Close();
+    });
+
+    [Fact]
+    public Task Feedback_BugThenIdea() => Run((window, vm) =>
+    {
+        var results = new Queue<EspDeck.Core.Diagnostics.FeedbackResult>([new(false, "Serveur injoignable : vérifiez la connexion à Internet."), new(true, "Envoyé à SOSMika. Merci !")]);
+        var sent = new List<EspDeck.Core.Diagnostics.Feedback>();
+        var feedback = new FeedbackViewModel((f, _) => { sent.Add(f); return Task.FromResult(results.Dequeue()); },
+                                             () => ["12:00:00  Appareil trouvé sur COM6"], "0.9.2");
+        var dialog = new FeedbackWindow { DataContext = feedback };
+        dialog.Show();
+        Settle();
+        Assert.True(Named<RadioButton>(dialog, "BugBox").IsChecked);
+        Assert.False(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled); // message vide
+
+        Named<TextBox>(dialog, "MessageBox").Text = "La touche OBS ne répond plus";
+        Named<TextBox>(dialog, "ContactBox").Text = "ami#1234";
+        Named<Expander>(dialog, "PreviewExpander").IsExpanded = true;
+        Settle();
+        Assert.Contains("Appareil trouvé sur COM6", Named<TextBox>(dialog, "PreviewBox").Text);
+        Shot(dialog, "37-signaler-bug");
+
+        // Premier essai sans réseau : le mail est proposé
+        feedback.SendAsync().GetAwaiter().GetResult();
+        Settle();
+        Assert.True(Named<Button>(dialog, "MailButton").IsVisible);
+        Assert.True(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled);
+        Shot(dialog, "38-signaler-echec");
+
+        // L'idée n'emporte pas le journal
+        Named<RadioButton>(dialog, "IdeaBox").IsChecked = true;
+        Settle();
+        Assert.False(Named<CheckBox>(dialog, "LogBox").IsVisible);
+        feedback.SendAsync().GetAwaiter().GetResult();
+        Settle();
+        Assert.Equal(EspDeck.Core.Diagnostics.FeedbackKind.Idea, sent[^1].Kind);
+        Assert.Null(sent[^1].Report);
+        Assert.NotNull(sent[0].Report);
+        Assert.False(Named<Button>(dialog, "MailButton").IsVisible);
+        Assert.False(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled);
+        Shot(dialog, "39-idee-envoyee");
+        dialog.Close();
+    });
+
+    [Fact]
     public Task SleepWindow_AppliesTheSettings() => Run((window, vm) =>
     {
         Assert.Equal("PC verrouillé", Named<Button>(window, "SleepButton").IsVisible ? vm.SleepSummary : "");
