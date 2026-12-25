@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Raw;
+using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -283,6 +284,50 @@ public sealed class WindowTests : IDisposable
         Assert.Contains("envoyé", diag.SavedText);
         Assert.False(Named<Button>(dialog, "SendButton").IsEffectivelyEnabled); // pas deux fois
         dialog.Close();
+    });
+
+    [Fact]
+    public Task Usage_AskedOnce_ThenInTheMenu() => Run((window, vm) =>
+    {
+        Assert.True(vm.NeedsUsageQuestion);
+        Assert.False(vm.ShareUsage);
+
+        var asking = UsageQuestion.AskAsync(window, vm);
+        Settle();
+        var dialog = Assert.Single(window.OwnedWindows);
+        Assert.Equal(UsageQuestion.Title, dialog.Title);
+        Shot(dialog, "40-signal-question");
+        dialog.GetVisualDescendants().OfType<Button>().Single(b => (string?)b.Content == UsageQuestion.Yes)
+              .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle();
+        Assert.True(asking.IsCompleted);
+        Assert.True(vm.ShareUsage);
+        Assert.False(vm.NeedsUsageQuestion);
+
+        // Le choix est gardé, et le menu permet de changer d'avis
+        Assert.True(new MainViewModel(new ProfileStore(_folder)).ShareUsage);
+        var menu = window.GetVisualDescendants().OfType<Button>().First(b => b.Flyout is MenuFlyout && (string?)b.Content == "•••");
+        menu.Flyout!.ShowAt(menu);
+        Settle();
+        Assert.True(window.FindControl<MenuItem>("UsageItem")!.IsChecked);
+        vm.ShareUsage = false;
+        Settle();
+        Assert.False(window.FindControl<MenuItem>("UsageItem")!.IsChecked);
+        menu.Flyout.Hide();
+        Assert.False(vm.NeedsUsageQuestion); // on ne repose pas la question
+    });
+
+    [Fact]
+    public Task Usage_ClosingTheQuestionSendsNothing() => Run((window, vm) =>
+    {
+        var asking = UsageQuestion.AskAsync(window, vm);
+        Settle();
+        Assert.Single(window.OwnedWindows).Close();
+        Settle();
+        Assert.True(asking.IsCompleted);
+        Assert.False(vm.ShareUsage);
+        Assert.True(vm.NeedsUsageQuestion); // elle reviendra au prochain lancement
+        Assert.False(vm.SendUsageAsync().GetAwaiter().GetResult());
     });
 
     [Fact]

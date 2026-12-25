@@ -84,7 +84,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private bool _isMissingDriver;
     [ObservableProperty] private bool _isBadConnection;
 
-    public MainViewModel(ProfileStore? store = null, IAppUpdater? updater = null)
+    public MainViewModel(ProfileStore? store = null, IAppUpdater? updater = null,
+                         Func<UsageSignal, CancellationToken, Task<bool>>? sendUsage = null)
     {
         _store = store ?? new ProfileStore();
         _settings = new SettingsStore(_store.Folder);
@@ -97,6 +98,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         _http = http;
+        _usage = new UsageReporter(_settings.LoadUsage, _settings.SaveUsage, sendUsage ?? ((signal, ct) => UsageSender.SendAsync(_http, signal, ct: ct)));
         var twitchHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         twitchHttp.DefaultRequestHeaders.UserAgent.ParseAdd("EspDeck");
         _twitch = new TwitchService(twitchHttp, TwitchService.DefaultClientId, _settings.LoadTwitch, _settings.SaveTwitch);
@@ -132,6 +134,51 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (_media is not null) _ = WatchMediaAsync(_media, _cts.Token);
         if (Editor is not null) _deck.Start();
         _ = Updates.RunAsync(_cts.Token);
+        _ = RunUsageAsync(_cts.Token);
+    }
+
+    // --- Signal d'utilisation anonyme (seulement avec l'accord de l'utilisateur) ---
+
+    private readonly UsageReporter _usage;
+
+    /// <summary>Le premier lancement pose la question une fois ; sans réponse, elle reviendra à la prochaine ouverture.</summary>
+    public bool NeedsUsageQuestion => _usage.Consent is null;
+
+    public bool ShareUsage
+    {
+        get => _usage.Consent == true;
+        set
+        {
+            if (value == ShareUsage && _usage.Consent is not null) return;
+            _usage.SetConsent(value);
+            AddLog(value ? "Signal d'utilisation anonyme activé." : "Signal d'utilisation désactivé : plus rien n'est envoyé.");
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(NeedsUsageQuestion));
+            if (value) _ = SendUsageAsync(_cts.Token);
+        }
+    }
+
+    /// <summary>Version du firmware si une carte est branchée, pour savoir lesquelles sont encore en service.</summary>
+    private string? ConnectedFirmware => _deck.Status is { State: DeckState.Connected or DeckState.Syncing, Info: { } info } ? info.Fw : null;
+
+    public Task<bool> SendUsageAsync(CancellationToken ct = default) => _usage.TickAsync(AppVersion, ConnectedFirmware, ct);
+
+    // Une minute après le démarrage (le temps que la carte se connecte), puis toutes les heures ; un seul envoi par jour
+    private async Task RunUsageAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMinutes(1), ct);
+            while (true)
+            {
+                await SendUsageAsync(ct);
+                await Task.Delay(TimeSpan.FromHours(1), ct);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // arrêt du logiciel
+        }
     }
 
     // --- Lancement avec Windows ---

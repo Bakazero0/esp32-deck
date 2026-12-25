@@ -78,6 +78,8 @@ dotnet run --project pc/src/EspDeck.App
 
 Le profil et les icônes sont dans `%APPDATA%\EspDeck`. Le mot de passe d'OBS y est chiffré avec votre compte Windows. La carte ne reçoit que l'apparence des touches : les actions restent sur le PC.
 
+Au premier lancement, le logiciel demande s'il peut envoyer un **signal anonyme d'utilisation**, une fois par jour, pour que SOSMika sache combien de personnes s'en servent. Ce signal contient seulement un numéro tiré au hasard à l'installation et les versions du logiciel, de Windows et du firmware de la carte ; aucune adresse IP n'est gardée. Sans accord, rien n'est envoyé. Le choix se change dans le menu **•••** → **Envoyer un signal anonyme d'utilisation**, et le désactiver efface le numéro.
+
 ## Organisation du projet
 
 | Dossier | Contenu |

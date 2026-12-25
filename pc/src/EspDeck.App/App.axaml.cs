@@ -30,6 +30,14 @@ public partial class App : Application
             // Hors du thread d'interface : l'arrêt attend la fin de la boucle de connexion
             desktop.Exit += (_, _) => Task.Run(async () => await _viewModel.DisposeAsync()).Wait(TimeSpan.FromSeconds(3));
 
+            // Une seule fois par lancement, quand la fenêtre s'ouvre (elle peut rester cachée au démarrage de Windows)
+            var asked = false;
+            _window.Opened += async (_, _) =>
+            {
+                if (asked || !_viewModel.NeedsUsageQuestion) return;
+                asked = true;
+                await UsageQuestion.AskAsync(_window, _viewModel);
+            };
             CreateTrayIcon(_viewModel);
             Program.Instance?.Listen(() => Dispatcher.UIThread.Post(ShowWindow));
             _viewModel.Start();

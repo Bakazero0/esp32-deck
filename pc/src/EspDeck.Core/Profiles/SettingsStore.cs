@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using EspDeck.Core.Diagnostics;
 using EspDeck.Core.Obs;
 using EspDeck.Core.Platform;
 using EspDeck.Core.Timers;
@@ -24,7 +25,8 @@ public sealed class SettingsStore(string folder)
         bool ObsEnabled = false, string ObsHost = "127.0.0.1", int ObsPort = 4455, string ObsPassword = "",
         string? TwitchAccess = null, string? TwitchRefresh = null, string? TwitchLastSub = null,
         string TimerFormat = TimerSettings.DefaultFormat, string TimerEndText = "", bool TimerAutoStart = true,
-        bool SleepOnLock = true, int SleepIdleMinutes = 0, bool SleepDimOnly = false, string? SleepMode = null);
+        bool SleepOnLock = true, int SleepIdleMinutes = 0, bool SleepDimOnly = false, string? SleepMode = null,
+        bool? UsageConsent = null, string? UsageId = null, string? UsageLastDay = null);
 
     /// <summary>Réglages par défaut si le fichier manque ou est illisible.</summary>
     public ObsSettings LoadObs()
@@ -86,6 +88,15 @@ public sealed class SettingsStore(string folder)
             SleepOnLock = t.OnLock, SleepIdleMinutes = t.IdleMinutes, SleepDimOnly = t.Mode == Platform.SleepMode.Dim,
             SleepMode = t.Mode.ToString(),
         });
+
+    public UsageSettings LoadUsage()
+    {
+        var s = Read();
+        return new UsageSettings(s.UsageConsent, s.UsageId, s.UsageLastDay);
+    }
+
+    public void SaveUsage(UsageSettings u) =>
+        Update(s => s with { UsageConsent = u.Consent, UsageId = u.Id, UsageLastDay = u.LastDay });
 
     private Stored Read()
     {

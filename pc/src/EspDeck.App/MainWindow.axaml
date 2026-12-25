@@ -122,6 +122,8 @@
                 <Separator />
                 <MenuItem Header="Lancer au démarrage de Windows" ToggleType="CheckBox" IsChecked="{Binding AutoStart, Mode=TwoWay}"
                           IsVisible="{Binding CanAutoStart}" />
+                <MenuItem x:Name="UsageItem" Header="Envoyer un signal anonyme d'utilisation" ToggleType="CheckBox"
+                          IsChecked="{Binding ShareUsage, Mode=TwoWay}" />
                 <MenuItem Header="Installer ou restaurer une carte…" Click="OnInstall" />
                 <MenuItem Header="Diagnostic de la carte…" Click="OnDiagnostic" />
                 <MenuItem x:Name="FeedbackItem" Header="Signaler un bug ou proposer une idée…" Click="OnFeedback" />

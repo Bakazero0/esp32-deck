@@ -2,6 +2,12 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.9.3
+
+### Logiciel
+
+- Au premier lancement, le logiciel demande, une seule fois, s'il peut envoyer chaque jour un signal anonyme à SOSMika pour savoir combien de personnes utilisent ESP32 Deck. Le signal ne contient qu'un numéro tiré au hasard et les versions du logiciel, de Windows et du firmware de la carte. Sans réponse « Oui », rien n'est envoyé. Le choix se change dans le menu « ••• » → « Envoyer un signal anonyme d'utilisation » ; le désactiver efface le numéro.
+
 ## 0.9.2
 
 ### Logiciel
