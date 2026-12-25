@@ -6,6 +6,8 @@ Un « Stream Deck » tactile à faire soi-même : un écran ESP32 à une trentai
 
 **[Télécharger la dernière version](https://github.com/Bakazero0/esp32-deck/releases/latest)** (Windows, fichier `EspDeck-win-Setup.exe`)
 
+Présentation du projet : **[deck.fevaldes.fr](https://deck.fevaldes.fr)**
+
 ## Ce qu'on peut faire
 
 - **Lancer** un programme, y compris ceux du Microsoft Store, ou ouvrir un site. Si le programme est déjà ouvert, sa fenêtre revient au premier plan.
