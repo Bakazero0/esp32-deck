@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32 Deck — un Stream Deck tactile à faire soi-même</title>
+<meta name="description" content="Un écran tactile ESP32 à une trentaine d'euros, relié au PC en USB, et un logiciel gratuit pour configurer ses touches : OBS, Twitch, volume par application, raccourcis.">
+<meta property="og:title" content="ESP32 Deck">
+<meta property="og:description" content="Un Stream Deck tactile à faire soi-même, avec un écran ESP32 à une trentaine d'euros.">
+<meta property="og:image" content="https://deck.fevaldes.fr/editeur.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23161b26'/%3E%3Crect x='3' y='3' width='4' height='4' rx='1' fill='%233b82f6'/%3E%3Crect x='9' y='3' width='4' height='4' rx='1' fill='%23ef4444'/%3E%3Crect x='3' y='9' width='4' height='4' rx='1' fill='%2394a3b8'/%3E%3Crect x='9' y='9' width='4' height='4' rx='1' fill='%2394a3b8'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0d1017; --panel: #161b26; --line: #262d3b; --text: #e6e9ef; --muted: #9aa3b2;
+    --blue: #3b82f6; --red: #ef4444; --green: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  .hero > *, .grid > *, .two > * { min-width: 0; }
+  p, li { overflow-wrap: break-word; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: #7fb0ff; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 18px 0; }
+  .brand { font-weight: 700; letter-spacing: .3px; text-decoration: none; color: var(--text); }
+  .top nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  .top nav a:hover { color: var(--text); }
+
+  .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; padding: 48px 0 64px; }
+  h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.1; margin: 0 0 18px; }
+  .lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-block; padding: 14px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover { background: #2f6fe0; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--text); }
+  .btn.ghost:hover { background: var(--panel); }
+  .small { font-size: 14px; color: var(--muted); margin-top: 12px; }
+
+  /* Maquette de l'écran 480×480 */
+  .device { background: #05070b; border-radius: 22px; padding: 22px; aspect-ratio: 1; max-width: 420px; justify-self: center; width: 100%;
+    box-shadow: 0 30px 60px rgba(0,0,0,.5), inset 0 0 0 2px #1c2230; }
+  .screen { height: 100%; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: auto repeat(3, 1fr); gap: 8px; }
+  .screen .bar { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 11px; color: #6b7588; padding: 0 2px; }
+  .key { background: #1b2230; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; color: #cfd6e2; text-align: center; gap: 4px; padding: 4px; }
+  .key svg { width: 26px; height: 26px; }
+  .key.on { background: var(--blue); color: #fff; }
+  .key.rec { background: var(--red); color: #fff; }
+  .key.mute { box-shadow: inset 0 0 0 2px var(--red); }
+  .meter { width: 70%; height: 4px; background: #334; border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--green); }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .shot { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); display: block; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+  .steps li { counter-increment: s; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 18px 64px; position: relative; }
+  .steps li::before { content: counter(s); position: absolute; left: 20px; top: 16px; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--blue); color: #fff; display: grid; place-items: center; font-weight: 700; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 15px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .note { border-left: 3px solid #f59e0b; padding: 2px 0 2px 14px; color: var(--muted); font-size: 15px; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 860px) {
+    .hero, .two { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .top nav { display: none; }
+  }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } .wrap { padding: 0 16px; } .device { padding: 14px; } .key { font-size: 10px; } .key svg { width: 20px; height: 20px; } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#">ESP32 Deck</a>
+    <nav>
+      <a href="#fonctions">Fonctions</a>
+      <a href="#materiel">Matériel</a>
+      <a href="#installer">Installer</a>
+      <a href="https://github.com/Bakazero0/esp32-deck">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Un Stream Deck tactile, à faire soi-même.</h1>
+      <p class="lead">Un écran ESP32 à une trentaine d'euros, branché au PC en USB, et un logiciel gratuit pour configurer ses touches par glisser-déposer : OBS, Twitch, volume par application, raccourcis, programmes.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/Bakazero0/esp32-deck/releases/latest/download/EspDeck-win-Setup.exe">Télécharger pour Windows</a>
+        <a class="btn ghost" href="https://github.com/Bakazero0/esp32-deck/releases/latest">Toutes les versions</a>
+      </div>
+      <p class="small"><span id="version">Dernière version</span> · Windows 10 et 11 · gratuit et libre (licence MIT)</p>
+    </div>
+
+    <div class="device" aria-label="Aperçu de l'écran de la carte">
+      <div class="screen">
+        <div class="bar"><span>Stream</span><span>1 / 3</span></div>
+        <div class="key on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/></svg>Scène jeu</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="4"/><path d="M5 21c1-4 13-4 14 0"/></svg>Caméra</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Pause</div>
+        <div class="key rec"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>01:24:37</div>
+        <div class="key mute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18"/></svg>Micro coupé</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg>Discord<span class="meter"><i style="width:60%"></i></span></div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v4h4l5 4V6l-5 4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>Jeu<span class="meter"><i style="width:85%"></i></span></div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4l14 8-14 8z"/></svg>Musique</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h14v16l-7-4-7 4z"/></svg>Marqueur</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8l11 10M8.5 16l11-10"/></svg>Clip</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></svg>+10 min</div>
+        <div class="key"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h7l2 2h9v10H3z"/></svg>Outils</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="fonctions">
+  <div class="wrap">
+    <h2>Ce qu'on peut faire</h2>
+    <p class="sub">Chaque touche peut enchaîner plusieurs actions, et en avoir une autre sur l'appui long.</p>
+    <div class="grid">
+      <div class="card"><h3>Piloter OBS Studio</h3><p>Scènes, enregistrement, direct, sources audio, caméra virtuelle. Les touches suivent l'état réel : scène active en bleu, enregistrement en rouge avec sa durée.</p></div>
+      <div class="card"><h3>Agir sur Twitch</h3><p>Marqueur, clip, message dans le chat, pub, titre et catégorie. Une page de statistiques montre spectateurs, dernier follow et dernier sub.</p></div>
+      <div class="card"><h3>Volume par application</h3><p>Le jeu, Discord ou Spotify chacun sur sa touche, avec son niveau affiché, et en rouge quand le son est coupé.</p></div>
+      <div class="card"><h3>Lancer et raccourcis</h3><p>Ouvrir un programme (même ceux du Microsoft Store) ou un site, envoyer un raccourci clavier ou une commande multimédia.</p></div>
+      <div class="card"><h3>Minuteur dans OBS</h3><p>Ajouter 5, 10, 15 ou 30 minutes d'une touche, avec le format d'affichage de votre choix.</p></div>
+      <div class="card"><h3>Pages, dossiers, icônes</h3><p>Grille de 4×3 ou 3×3, une bibliothèque d'icônes, l'icône d'une application ou vos images. Un profil se partage en un fichier.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Tout se règle depuis le PC</h2>
+    <p class="sub">On glisse une action sur une touche, on choisit l'icône, et l'écran se met à jour aussitôt. Le logiciel reste ensuite dans la zone de notification.</p>
+    <img class="shot" src="editeur.png" width="1240" height="820" alt="L'éditeur d'ESP32 Deck : la grille des touches à gauche, les actions à droite" loading="lazy">
+  </div>
+</section>
+
+<section id="materiel">
+  <div class="wrap">
+    <h2>Le matériel</h2>
+    <p class="sub">Pas de soudure, pas de montage : une carte toute faite et un câble.</p>
+    <div class="two">
+      <div class="card">
+        <h3>La carte Guition ESP32-4848S040</h3>
+        <p>Écran tactile de 4 pouces en 480×480, ESP32-S3 avec 16 Mo de flash et 8 Mo de PSRAM. On la trouve autour d'une trentaine d'euros. Les cartes déjà essayées sont dans la <a href="https://github.com/Bakazero0/esp32-deck/blob/main/docs/cartes.md">liste des cartes compatibles</a>.</p>
+      </div>
+      <div class="card">
+        <h3>Un câble et, si on veut, un support</h3>
+        <p>Un câble USB-C qui transmet les données (pas seulement la charge). Pour la poser sur un bureau, un <a href="https://makerworld.com/fr/models/2327976-touch-screen-desktop-stand-for-guition-4848s040">support imprimé en 3D</a> par cardboxed est disponible sur MakerWorld.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="installer">
+  <div class="wrap">
+    <h2>Installer</h2>
+    <p class="sub">Une dizaine de minutes, sauvegarde de la carte comprise.</p>
+    <ol class="steps">
+      <li><b>Installez le logiciel</b><span>Lancez <code>EspDeck-win-Setup.exe</code>. Il n'est pas signé : si Windows affiche un avertissement, cliquez sur « Informations complémentaires » puis « Exécuter quand même ».</span></li>
+      <li><b>Branchez la carte</b><span>Ouvrez le logiciel et cliquez sur « Installer le firmware… ». Il propose d'abord de sauvegarder le contenu d'origine de la carte, pour pouvoir le remettre plus tard.</span></li>
+      <li><b>Composez vos touches</b><span>La carte est reconnue automatiquement. Les mises à jour du logiciel et de la carte arrivent ensuite toutes seules, et vous choisissez quand les installer.</span></li>
+    </ol>
+    <p class="note" style="margin-top:22px">Une question, un souci ? Le menu « ••• » du logiciel permet de lancer un diagnostic, de signaler un bug ou de proposer une idée.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap two">
+    <div>
+      <h2>Vos données restent chez vous</h2>
+      <p class="sub" style="margin:0">Le profil et les icônes sont sur votre PC, le mot de passe d'OBS y est chiffré avec votre compte Windows. La carte ne reçoit que l'apparence des touches : les actions restent sur le PC.</p>
+    </div>
+    <div>
+      <h2>Libre et ouvert</h2>
+      <p class="sub" style="margin:0">Le firmware et le logiciel sont publiés sous licence MIT. Le code, les notes de version et les instructions pour compiler soi-même sont <a href="https://github.com/Bakazero0/esp32-deck">sur GitHub</a>.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>ESP32 Deck — fait par SOSMika</span>
+    <span><a href="https://github.com/Bakazero0/esp32-deck">GitHub</a> · <a href="https://github.com/Bakazero0/esp32-deck/blob/main/CHANGELOG.md">Nouveautés</a> · <a href="https://github.com/Bakazero0/esp32-deck/blob/main/LICENSE">Licence MIT</a></span>
+  </div>
+</footer>
+
+<script>
+  // Affiche le numéro de la dernière version ; sans réponse, le texte par défaut reste.
+  fetch("https://api.github.com/repos/Bakazero0/esp32-deck/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(r => { if (r && r.tag_name) document.getElementById("version").textContent = "Version " + r.tag_name.replace(/^v/, ""); })
+    .catch(() => {});
+</script>
+</body>
+</html>
