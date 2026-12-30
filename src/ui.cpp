@@ -11,10 +11,13 @@
 #include "pclink.h"
 #include "protocol.h"
 #include "store.h"
+#include "web.h"
 
 namespace ui {
 
 // --- Couleurs (reprises de la maquette) ---
+static bool webOpenNow = false;  // écran d'attente d'une page web touché : l'afficher dès qu'elle arrive
+
 static const uint32_t C_BG = 0x0b0d10;
 static const uint32_t C_TILE = 0x1c2027;
 static const uint32_t C_TILE_BORDER = 0x2a2f38;
@@ -49,6 +52,7 @@ struct PageCfg {
   String id, name, parent;
   std::vector<ButtonCfg> buttons;
   std::vector<StatCfg> stats;  // page de statistiques si non vide
+  bool web = false;            // page web : les images viennent du PC (voir web.cpp)
 };
 
 // Valeur d'une statistique envoyee par le PC (SET_STATS)
@@ -165,6 +169,7 @@ static void loadConfig() {
     page.id = p["id"] | "";
     page.name = p["name"] | "";
     page.parent = p["parent"] | "";
+    page.web = p["web"] | false;
     if (page.id.isEmpty()) continue;
     for (JsonObject b : p["buttons"].as<JsonArray>()) {
       ButtonCfg btn;
@@ -199,6 +204,8 @@ static int rootOf(int index) {
 // --- Navigation ---
 static void goToPage(int index, bool notify) {
   if (index < 0 || index >= (int)pages.size()) return;
+  web::hide();  // la page web suivante, s'il y en a une, sera renvoyée par le PC
+  webOpenNow = false;
   current = index;
   render();
   if (notify) {
@@ -470,13 +477,111 @@ static void renderStats(const PageCfg &page) {
   for (size_t i = 0; i < page.stats.size(); i++) addCard(i, &page.stats[i]);
 }
 
+// --- Page web : en attendant les images du PC ---
+// Page web : quelques secondes sur l'écran d'attente avant de l'afficher, pour pouvoir passer à la page suivante
+static const int WEB_DELAY_S = 3;
+static lv_timer_t *webTimer = nullptr;
+static lv_obj_t *webText = nullptr;
+static int webLeft = 0;
+
+static void cancelWebTimer() {
+  if (webTimer) lv_timer_del(webTimer);
+  webTimer = nullptr;
+}
+
+static void setWebCountdown() {
+  lv_label_set_text_fmt(webText, "Affichage dans %d s\n\nGlissez pour changer de page.\nSur la page, un appui long\nramène aux touches.", webLeft);
+}
+
+static void openWeb() {
+  cancelWebTimer();
+  web::open();
+}
+
+static void webTick(lv_timer_t *) {
+  if (!web::ready() || current < 0 || !pages[current].web) return cancelWebTimer();
+  if (--webLeft <= 0) return openWeb();
+  setWebCountdown();
+}
+
+static void webPlaceholderTouched(lv_event_t *) {
+  if (current < 0 || !pages[current].web) return;
+  if (web::ready()) return openWeb();
+  // Pas encore envoyée (ou quittée par un appui long) : on la redemande, elle s'affichera dès son arrivée
+  if (!connected) return;
+  webOpenNow = true;
+  JsonDocument doc;
+  doc["page"] = pages[current].id;
+  pclink::emitJson(proto::PAGE, doc);
+}
+
+static void renderWeb() {
+  cancelWebTimer();
+  static lv_coord_t one[] = {LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST};
+  lv_obj_set_grid_dsc_array(grid, one, one);
+  lv_obj_t *panel = lv_obj_create(grid);
+  lv_obj_remove_style_all(panel);
+  lv_obj_set_grid_cell(panel, LV_GRID_ALIGN_STRETCH, 0, 1, LV_GRID_ALIGN_STRETCH, 0, 1);
+  lv_obj_set_style_radius(panel, 14, 0);
+  lv_obj_set_style_bg_color(panel, lv_color_hex(C_TILE), 0);
+  lv_obj_set_style_bg_color(panel, lv_color_hex(C_TILE_PRESSED), LV_STATE_PRESSED);
+  lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_color(panel, lv_color_hex(C_TILE_BORDER), 0);
+  lv_obj_set_style_border_width(panel, 2, 0);
+  lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(panel, LV_OBJ_FLAG_GESTURE_BUBBLE);  // glisser change toujours de page
+  lv_obj_add_event_cb(panel, webPlaceholderTouched, LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(panel, 14, 0);
+
+  lv_obj_t *title = lv_label_create(panel);
+  lv_obj_set_style_text_font(title, &deck_font_22, 0);
+  lv_obj_set_style_text_color(title, lv_color_hex(C_TEXT), 0);
+  lv_label_set_text(title, "Page web");
+
+  lv_obj_t *text = lv_label_create(panel);
+  lv_obj_set_style_text_font(text, &deck_font_16, 0);
+  lv_obj_set_style_text_color(text, lv_color_hex(C_MUTED), 0);
+  lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_width(text, 380);
+  lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
+  webText = text;
+  if (web::ready()) {
+    webLeft = WEB_DELAY_S;
+    setWebCountdown();
+    webTimer = lv_timer_create(webTick, 1000, nullptr);
+
+    // Bouton seulement dessiné : c'est tout le panneau qui réagit au toucher
+    lv_obj_t *button = lv_obj_create(panel);
+    lv_obj_remove_style_all(button);
+    lv_obj_clear_flag(button, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(button, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(button, 12, 0);
+    lv_obj_set_style_bg_color(button, lv_color_hex(C_ACCENT_BG), 0);
+    lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(button, lv_color_hex(C_ACCENT), 0);
+    lv_obj_set_style_border_width(button, 2, 0);
+    lv_obj_set_style_pad_hor(button, 22, 0);
+    lv_obj_set_style_pad_ver(button, 12, 0);
+    lv_obj_t *label = lv_label_create(button);
+    lv_obj_set_style_text_font(label, &deck_font_16, 0);
+    lv_obj_set_style_text_color(label, lv_color_hex(C_TEXT), 0);
+    lv_label_set_text(label, "Afficher maintenant");
+  } else {
+    lv_label_set_text(text, connected ? "Ouverture de la page…\n\nTouchez pour l'afficher.\nSur la page, un appui long\nramène aux touches."
+                                      : "Lancez ESP32 Deck sur le PC\npour afficher cette page.");
+  }
+}
+
 static void renderHeader() {
   lv_obj_set_style_bg_color(statusDot, lv_color_hex(connected ? C_CONNECTED : C_DOT_OFF), 0);
   lv_label_set_text(statusLabel, connected ? "PC connecté" : "PC déconnecté");
   if (current < 0) {
     lv_label_set_text(titleLabel, "ESP32 Deck");
-  } else if (!pages[current].stats.empty() && !pages[current].parent.isEmpty()) {
-    // Page de statistiques ouverte depuis un dossier : pas de touche retour, le titre en sert
+  } else if ((!pages[current].stats.empty() || pages[current].web) && !pages[current].parent.isEmpty()) {
+    // Page de statistiques ou page web ouverte depuis un dossier : pas de touche retour, le titre en sert
     lv_label_set_text_fmt(titleLabel, LV_SYMBOL_LEFT " %s", pages[current].name.c_str());
   } else {
     lv_label_set_text(titleLabel, pages[current].name.c_str());
@@ -518,6 +623,12 @@ static void render() {
   } else {
     lv_obj_add_flag(emptyMsg, LV_OBJ_FLAG_HIDDEN);
     const PageCfg &page = pages[current];
+    if (page.web) {
+      renderWeb();
+      renderHeader();
+      renderDots();
+      return;
+    }
     if (!page.stats.empty()) {
       renderStats(page);
       renderHeader();
@@ -563,7 +674,7 @@ void begin() {
   lv_obj_add_event_cb(
       titleLabel,
       [](lv_event_t *) {
-        if (current >= 0 && !pages[current].stats.empty()) requestPage(findPage(pages[current].parent));
+        if (current >= 0 && (!pages[current].stats.empty() || pages[current].web)) requestPage(findPage(pages[current].parent));
       },
       LV_EVENT_CLICKED, nullptr);
 
@@ -795,6 +906,7 @@ bool setClock(const uint8_t *json, size_t len) {
     hideClock();
     return true;
   }
+  web::hide();  // l'horloge est dessinée par LVGL : la page web ne doit plus la recouvrir
   if (!clockPanel) {
     clockPanel = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(clockPanel);
@@ -833,7 +945,27 @@ void setConnected(bool value) {
     for (Tile &t : tiles) applyLook(t);
     for (StatCard &c : cards) applyStat(c);
   }
-  renderHeader();
+  if (current >= 0 && pages[current].web) render();  // texte de l'écran d'attente
+  else renderHeader();
+}
+
+bool currentIsWeb() { return current >= 0 && pages[current].web; }
+
+void webReady() {
+  if (current < 0 || !pages[current].web || web::active()) return;
+  if (webOpenNow) {
+    webOpenNow = false;
+    return openWeb();
+  }
+  render();  // compte à rebours et bouton
+}
+
+void webExited() {
+  // Appui long sur une page web : retour au dossier qui l'a ouverte ; une page principale reste sur son écran d'attente
+  if (current < 0 || !pages[current].web) return;
+  int parent = findPage(pages[current].parent);
+  if (parent >= 0) requestPage(parent);
+  else render();
 }
 
 String configSha() { return cfgSha; }

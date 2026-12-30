@@ -52,6 +52,8 @@ Après décodage COBS :
 | `0x22` | SHOW_PAGE      | `{"page":"stream"}`                              | ACK          |
 | `0x23` | SET_STATS      | voir §5 bis (firmware 0.5.0 et suivants)         | ACK          |
 | `0x24` | SET_CLOCK      | voir §5 ter (firmware 0.6.0 et suivants)         | ACK          |
+| `0x40` | WEB_SHOW       | `{"show":true}` / `{"show":false}`, voir §5 quater (firmware 0.7.0 et suivants) | ACK |
+| `0x41` | WEB_FRAME      | binaire, voir §5 quater                          | aucune       |
 | `0x30` | OTA_BEGIN      | `{"size":1534208,"sha256":"…","version":"0.4.0"}` | ACK         |
 | `0x31` | OTA_CHUNK      | binaire : `offset` (u32 LE) + données (≤ 4 096 o) | ACK         |
 | `0x32` | OTA_END        | vide (vérifie, active la partition, redémarre)    | ACK          |
@@ -68,10 +70,11 @@ Après décodage COBS :
 | `0x84` | FILES   | `{"files":[{"path":"/icons/a1b2.bin","size":12300}],"next":50}` — 50 fichiers max par réponse, `next` = `offset` suivant ou `null` |
 | `0x90` | BUTTON  | `{"page":"stream","btn":"mic","ev":"click"}` — `ev` : `down`, `up`, `click` (appui court), `long`, `wake` (horloge touchée, `btn` vide), `diag` (mire touchée, avec `x` et `y`) |
 | `0x91` | PAGE    | `{"page":"apps"}` (navigation faite sur l'appareil)            |
+| `0x92` | WEB_EVENT | gestes sur une page web et images affichées, voir §5 quater |
 | `0x9F` | LOG     | `{"lvl":"W","msg":"…"}`                                        |
 
 Codes d'erreur (`err`) : `bad_json`, `bad_offset`, `no_space`, `sha_mismatch`,
-`not_found`, `busy`, `ota_failed`, `unsupported`, `proto`.
+`not_found`, `busy`, `ota_failed`, `unsupported`, `proto`, `not_web`.
 
 Les touches « dossier » (`nav`) et la touche retour sont gérées sur l'appareil :
 elles n'envoient pas de `BUTTON`, seulement `PAGE`. Le PC exécute normalement
@@ -164,6 +167,52 @@ grand, la date en dessous. Il renvoie le texte à chaque changement de minute :
   et retire l'horloge. Les touches dessous ne reçoivent rien.
 - Le PC n'envoie `SET_CLOCK` que si `INFO.features` contient `clock`.
 
+## 5 quater. Page web (WEB_SHOW, WEB_FRAME, WEB_EVENT)
+
+Une page web est affichée par le PC (Microsoft Edge sans fenêtre) ; l'appareil
+ne reçoit que des images de 480 × 480 et renvoie les gestes. L'adresse reste
+dans le profil du PC.
+
+- Quand l'appareil arrive sur une page `"web":true` (§6), il montre un écran
+  d'attente et envoie `PAGE` comme d'habitude. Le PC répond `WEB_SHOW`
+  `{"show":true}` : l'appareil réserve sa mémoire d'image (`no_space` sinon) et
+  reçoit les images sans les montrer. L'écran d'attente affiche un compte à
+  rebours de 3 s et « Afficher maintenant » : la page n'occupe l'écran qu'à la
+  fin du compte, ou quand on touche l'écran, pour pouvoir glisser vers la page
+  suivante sans l'ouvrir. Si l'écran d'attente avait été touché avant, la page
+  s'affiche dès `WEB_SHOW`. `not_web` : l'appareil a déjà quitté la page.
+  `{"show":false}` rend l'écran aux touches.
+- Tant que la page web est montrée, l'interface des touches est suspendue ;
+  elle revient au changement de page, à l'horloge de veille, à une mise à jour
+  et à la déconnexion.
+
+**WEB_FRAME** — une image découpée en parties envoyées sans attendre de
+réponse : `id` (u16 LE), `total` (u32 LE, taille de l'image entière), `offset`
+(u32 LE) puis les données. Les parties d'une image arrivent dans l'ordre ; une
+partie manquante fait abandonner l'image (`"err":"lost"`). 192 Kio au plus.
+L'image entière est :
+
+- soit un JPEG de 480 × 480 (commence par `FF D8`), qui remplace l'écran ;
+- soit une mise à jour partielle : `"W2"`, décalage (i16 LE), nombre de bandes
+  (u8), puis pour chaque bande `y` (u16 LE), hauteur (u16 LE) et taille (u32
+  LE), et enfin les JPEG des bandes (480 de large) l'un après l'autre.
+  L'appareil décale d'abord l'image affichée (décalage > 0 : le contenu monte
+  de ce nombre de lignes), puis dessine les bandes. Le PC n'envoie que ce qui
+  a changé : un défilement ne coûte que la bande découverte.
+
+Le PC attend `shown` avant d'envoyer l'image suivante.
+
+**WEB_EVENT** (appareil → PC), champ `ev` :
+
+| `ev`     | Champs | Sens |
+|----------|--------|------|
+| `shown`  | `id`, `bytes`, `rx`, `dec`, `draw` (ms), `bands`, `err` si échec (`lost`, `format`, `short`, `header`, `size`, `decode`) | image reçue et affichée |
+| `scroll` | `dx`, `dy` (pixels glissés depuis le dernier envoi), `x`, `y` | doigt qui glisse (au plus toutes les 40 ms) |
+| `tap`    | `x`, `y` | appui court sans glisser |
+| `exit`   | — | appui long (1 s) sans bouger : l'appareil revient à la page parente, ou à l'écran d'attente |
+
+- Le PC n'envoie `WEB_SHOW` que si `INFO.features` contient `web`.
+
 ## 6. Fichiers sur l'appareil
 
 **`/config.json`** — affichage et navigation uniquement (les actions restent
@@ -192,6 +241,7 @@ dans le profil côté PC) :
 - `grid` : `3x3` ou `4x3`.
 - `stats` (facultatif) : `[{"id":"time","name":"Temps de diffusion"}, …]`, 6
   au plus. La page devient une page de statistiques (§5 bis) et `buttons` est vide.
+- `web` (facultatif) : `true` pour une page web (§5 quater) ; `buttons` est vide.
 - `nav` : la touche ouvre une page localement (dossier). Les pages qui ont un
   `parent` reçoivent automatiquement une touche retour en position 0.
 

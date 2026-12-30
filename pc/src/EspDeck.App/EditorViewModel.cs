@@ -307,7 +307,50 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public bool IsChildPage => _page.Parent is not null;
     public bool IsStatsPage => _page.IsStats;
-    public bool IsButtonPage => !_page.IsStats;
+    public bool IsWebPage => _page.IsWeb;
+    public bool IsButtonPage => _page.HasButtons;
+
+    // --- Page web ---
+
+    /// <summary>Agrandissements proposés, en pour cent.</summary>
+    public static IReadOnlyList<int> WebZooms { get; } = [75, 90, 100, 110, 125, 150];
+
+    public string WebUrl
+    {
+        get => _page.Web?.Url ?? "";
+        set
+        {
+            if (_page.Web is not { } web || value == web.Url) return;
+            web.Url = value.Trim();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(WebUrlError));
+            OnPropertyChanged(nameof(HasWebUrlError));
+            OnPropertyChanged(nameof(CanLoginWeb));
+            Touch();
+        }
+    }
+
+    public string? WebUrlError => _page.Web is { } web && WebPageSettings.Normalize(web.Url) is null
+        ? (web.Url.Length == 0 ? "Indiquez l'adresse de la page." : "Cette adresse n'est pas reconnue.") : null;
+
+    public bool HasWebUrlError => WebUrlError is not null;
+
+    public bool CanLoginWeb => _page.Web is { } web && WebPageSettings.Normalize(web.Url) is not null;
+
+    public int WebZoom
+    {
+        get => (int)Math.Round((_page.Web?.Zoom ?? 1) * 100);
+        set
+        {
+            if (_page.Web is not { } web || value == WebZoom) return;
+            web.Zoom = Math.Clamp(value / 100.0, WebPageSettings.MinZoom, WebPageSettings.MaxZoom);
+            OnPropertyChanged();
+            Touch();
+        }
+    }
+
+    /// <summary>Adresse complète de la page affichée, pour s'y connecter dans Edge.</summary>
+    public string? WebAddress => WebPageSettings.Normalize(_page.Web?.Url);
     public bool IsStartPage => _work.StartPage == _page.Id;
 
     /// <summary>"8 touches sur 12", et les touches que la grille 3×3 ne montre pas.</summary>
@@ -316,6 +359,7 @@ public sealed partial class EditorViewModel : ObservableObject
         get
         {
             if (_page.IsStats) return "Statistiques d'OBS et de Twitch, mises à jour en direct";
+            if (_page.IsWeb) return "Page web recopiée sur l'écran de l'appareil";
             int slots = Columns * _work.Rows;
             int first = IsChildPage ? 1 : 0;
             int used = _page.Buttons.Count(b => b.Pos >= first && b.Pos < slots);
@@ -364,6 +408,28 @@ public sealed partial class EditorViewModel : ObservableObject
         var page = _work.AddPage("Statistiques");
         page.Stats = StatsBoard.DefaultIds();
         ShowPage(page);
+        Touch();
+    }
+
+    /// <summary>Ajoute une page web, en page principale : on y arrive en glissant le doigt, ou avec un programme.</summary>
+    [RelayCommand]
+    private void AddWebPage()
+    {
+        var page = _work.AddPage("Page web");
+        page.Web = new WebPageSettings();
+        ShowPage(page);
+        Touch();
+    }
+
+    /// <summary>Crée une page web ouverte par la touche dossier sélectionnée ; un appui long sur la page y ramène.</summary>
+    [RelayCommand]
+    private void AddChildWebPage()
+    {
+        if (SelectedTile?.Def is not { Nav: not null } button) return;
+        var page = _work.AddPage(button.Label.Length > 0 ? button.Label : "Page web", _page.Id);
+        page.Web = new WebPageSettings();
+        button.Nav = page.Id;
+        Rebuild();
         Touch();
     }
 
@@ -529,7 +595,7 @@ public sealed partial class EditorViewModel : ObservableObject
             if (_stats.TryGetValue(id, out var item)) (card.Value, card.Style) = (item.Value, item.Style);
             StatCards.Add(card);
         }
-        for (int pos = 0; pos < (_page.IsStats ? 0 : Columns * _work.Rows); pos++)
+        for (int pos = 0; pos < (_page.HasButtons ? Columns * _work.Rows : 0); pos++)
         {
             bool back = IsReserved(pos);
             Tiles.Add(new TileViewModel(this, pos, back ? null : _page.Buttons.FirstOrDefault(b => b.Pos == pos), back));

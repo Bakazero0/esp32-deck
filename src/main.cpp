@@ -13,6 +13,7 @@
 #include "protocol.h"
 #include "store.h"
 #include "ui.h"
+#include "web.h"
 
 // Variantes de test de la mise a jour (voir platformio.ini) :
 // 1 = plante au demarrage, 2 = ne repond jamais au PC
@@ -25,7 +26,7 @@ static const char *FW_VERSION = "0.6.1-test-crash";
 #elif DECK_TEST_FAIL == 2
 static const char *FW_VERSION = "0.6.1-test-silent";
 #else
-static const char *FW_VERSION = "0.6.0";
+static const char *FW_VERSION = "0.7.0";
 #endif
 static const uint32_t PC_TIMEOUT_MS = 6000;
 
@@ -40,6 +41,7 @@ static void sendInfo(uint8_t seq) {
   doc["features"].add("stats");  // page de statistiques (SET_STATS)
   doc["features"].add("clock");  // horloge de veille (SET_CLOCK)
   doc["features"].add("diag");   // diagnostic (DIAG)
+  doc["features"].add("web");    // page web recopiee (WEB_SHOW, WEB_FRAME)
   doc["board"] = "4848S040";
   JsonArray screen = doc["screen"].to<JsonArray>();
   screen.add(480);
@@ -177,7 +179,16 @@ static void onFrame(uint8_t type, uint8_t seq, const uint8_t *payload, size_t le
       break;
     }
 
+    case proto::WEB_SHOW:
+    case proto::WEB_FRAME:
+      web::handle(type, seq, payload, len);
+      break;
+
     case proto::OTA_BEGIN:
+      web::hide();  // l'ecran de mise a jour doit rester visible
+      ota::handle(type, seq, payload, len);
+      break;
+
     case proto::OTA_CHUNK:
     case proto::OTA_END:
     case proto::OTA_ABORT:
@@ -217,10 +228,13 @@ void loop() {
   if (pcConnected && millis() - lastFrameMs > PC_TIMEOUT_MS) {
     pcConnected = false;
     ota::cancel();
+    web::hide();
     ui::setConnected(false);
   }
 
   ota::poll();
-  lv_timer_handler();
+  // Page web affichee : l'image vient du PC, LVGL ne dessine plus par-dessus
+  if (web::active()) web::poll();
+  else lv_timer_handler();
   delay(2);
 }

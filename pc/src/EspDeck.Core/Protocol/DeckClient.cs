@@ -17,6 +17,9 @@ public sealed record DeckInfo(
 
     /// <summary>Le firmware sait afficher l'horloge de veille (0.6.0 et suivants).</summary>
     public bool HasClock => Features?.Contains("clock") == true;
+
+    /// <summary>Le firmware affiche les pages web recopiées par le PC (0.7.0 et suivants).</summary>
+    public bool HasWeb => Features?.Contains("web") == true;
 }
 
 /// <summary>Valeur d'une statistique (SET_STATS). <paramref name="Style"/> : normal, muted, accent ou alert.</summary>

@@ -22,6 +22,8 @@ public enum FrameType : byte
     OtaChunk = 0x31,
     OtaEnd = 0x32,
     OtaAbort = 0x33,
+    WebShow = 0x40,
+    WebFrame = 0x41,
 
     // appareil -> PC
     Info = 0x81,
@@ -31,6 +33,7 @@ public enum FrameType : byte
     DiagInfo = 0x85,
     Button = 0x90,
     Page = 0x91,
+    WebEvent = 0x92,
     Log = 0x9F,
 }
 

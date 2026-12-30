@@ -68,6 +68,42 @@ public class ProfileTests
     }
 
     [Fact]
+    public void Bundle_WebPageIsFlaggedAndCarriesNoButtons()
+    {
+        var profile = DefaultProfile.Create();
+        var page = profile.AddPage("Guide");
+        page.Web = new WebPageSettings { Url = "maxroll.gg/wow-forever", Zoom = 1.25 };
+        page.Buttons.Add(new ButtonDef { Pos = 0, Id = "reste", Label = "Reste" });
+
+        using var config = JsonDocument.Parse(DeviceBundle.Build(profile).Config);
+        var pages = config.RootElement.GetProperty("pages").EnumerateArray().ToList();
+        var web = pages.Single(p => p.GetProperty("name").GetString() == "Guide");
+
+        Assert.True(web.GetProperty("web").GetBoolean());
+        Assert.Empty(web.GetProperty("buttons").EnumerateArray());
+        Assert.DoesNotContain("maxroll", System.Text.Encoding.UTF8.GetString(DeviceBundle.Build(profile).Config)); // l'adresse reste sur le PC
+        Assert.All(pages.Where(p => p.GetProperty("name").GetString() != "Guide"), p => Assert.False(p.TryGetProperty("web", out _)));
+
+        var loaded = ProfileStore.Deserialize(ProfileStore.Serialize(profile)).Pages.Single(p => p.Name == "Guide");
+        Assert.True(loaded.IsWeb);
+        Assert.False(loaded.HasButtons);
+        Assert.Equal("maxroll.gg/wow-forever", loaded.Web!.Url);
+        Assert.Equal(1.25, loaded.Web.Zoom);
+    }
+
+    [Theory]
+    [InlineData("maxroll.gg/wow-forever", "https://maxroll.gg/wow-forever")]
+    [InlineData(" http://192.168.1.20:8080/aide ", "http://192.168.1.20:8080/aide")]
+    [InlineData("", null)]
+    [InlineData("ftp://exemple.fr", null)]
+    [InlineData("javascript:alert(1)", null)]
+    [InlineData("https://", null)]
+    public void WebUrl_IsCompletedOrRefused(string url, string? expected)
+    {
+        Assert.Equal(expected, WebPageSettings.Normalize(url));
+    }
+
+    [Fact]
     public void ProfileStore_RoundTripsActions()
     {
         var folder = Path.Combine(Path.GetTempPath(), "espdeck-tests-" + Guid.NewGuid());

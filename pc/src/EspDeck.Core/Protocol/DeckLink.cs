@@ -72,6 +72,10 @@ public sealed class DeckLink : IDisposable
         throw new DeckException($"pas de réponse de l'appareil ({type})");
     }
 
+    /// <summary>Trame sans réponse attendue (parties d'une image de page web) : rien n'est répété.</summary>
+    public void Send(FrameType type, ReadOnlySpan<byte> payload) =>
+        Write(FrameCodec.Encode(type, (byte)Interlocked.Increment(ref _seq), payload));
+
     private void Write(byte[] frame)
     {
         if (_closed) throw new DeckException("liaison fermée");

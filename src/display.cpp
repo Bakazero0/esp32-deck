@@ -93,4 +93,6 @@ void setBrightness(uint8_t percent) {
 
 uint8_t touchAddress() { return gt911::address(); }
 
+void drawFrame(const uint16_t *pixels, int w, int h) { gfx->draw16bitRGBBitmap(0, 0, (uint16_t *)pixels, w, h); }
+
 }  // namespace display

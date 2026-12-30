@@ -33,6 +33,14 @@ public sealed class PageDef
 
     [JsonIgnore] public bool IsStats => Stats is not null;
 
+    /// <summary>Page web recopiée sur l'écran (firmware 0.7.0 et suivants). Une page web n'a pas de touches.</summary>
+    public WebPageSettings? Web { get; set; }
+
+    [JsonIgnore] public bool IsWeb => Web is not null;
+
+    /// <summary>Page faite de touches (ni statistiques, ni page web).</summary>
+    [JsonIgnore] public bool HasButtons => !IsStats && !IsWeb;
+
     /// <summary>
     /// Programmes (nom du processus, sans ".exe") qui affichent cette page sur l'appareil quand leur fenêtre
     /// passe au premier plan.
@@ -40,6 +48,26 @@ public sealed class PageDef
     public List<string>? Apps { get; set; }
 
     public bool OpensWith(string app) => Apps?.Contains(app, StringComparer.OrdinalIgnoreCase) == true;
+}
+
+/// <summary>Adresse de la page et agrandissement (1 = 100 %).</summary>
+public sealed class WebPageSettings
+{
+    public const double MinZoom = 0.75;
+    public const double MaxZoom = 1.5;
+
+    public string Url { get; set; } = "";
+    public double Zoom { get; set; } = 1;
+
+    /// <summary>Adresse complétée (https:// si absent), ou null si elle n'est pas utilisable.</summary>
+    public static string? Normalize(string? url)
+    {
+        var text = url?.Trim() ?? "";
+        if (text.Length == 0) return null;
+        if (!text.Contains("://")) text = "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Host.Length > 0
+            ? uri.AbsoluteUri : null;
+    }
 }
 
 public sealed class ButtonDef

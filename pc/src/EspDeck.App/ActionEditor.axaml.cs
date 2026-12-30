@@ -67,6 +67,8 @@ public partial class ActionEditor : UserControl
 
     private void OnAddChildPage(object? sender, RoutedEventArgs e) => Slot?.Editor.AddChildPageCommand.Execute(null);
 
+    private void OnAddChildWebPage(object? sender, RoutedEventArgs e) => Slot?.Editor.AddChildWebPageCommand.Execute(null);
+
     private void OnAddStep(object? sender, RoutedEventArgs e) => Slot?.AddStep();
 
     private void OnAddDelay(object? sender, RoutedEventArgs e) => Slot?.AddStep(ActionKind.Delay);

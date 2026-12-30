@@ -11,6 +11,51 @@ public class EditorTests
     private static EditorViewModel NewEditor() => new(DefaultProfile.Create());
 
     [Fact]
+    public void WebPage_AddressAndZoom()
+    {
+        var editor = NewEditor();
+        editor.AddWebPageCommand.Execute(null);
+
+        Assert.True(editor.IsWebPage);
+        Assert.False(editor.IsButtonPage);
+        Assert.Empty(editor.Tiles);
+        Assert.True(editor.IsDirty);
+        Assert.Equal("Indiquez l'adresse de la page.", editor.WebUrlError);
+        Assert.False(editor.CanLoginWeb);
+
+        editor.WebUrl = "javascript:alert(1)";
+        Assert.Equal("Cette adresse n'est pas reconnue.", editor.WebUrlError);
+
+        editor.WebUrl = " maxroll.gg/wow-forever ";
+        Assert.False(editor.HasWebUrlError);
+        Assert.True(editor.CanLoginWeb);
+        Assert.Equal("https://maxroll.gg/wow-forever", editor.WebAddress);
+
+        Assert.Equal(100, editor.WebZoom);
+        editor.WebZoom = 125;
+        editor.WebZoom = 400; // borné
+        Assert.Equal(150, editor.WebZoom);
+    }
+
+    [Fact]
+    public void ChildWebPage_IsOpenedByTheFolderButton()
+    {
+        var editor = NewEditor();
+        editor.SelectedTile = editor.Tiles[0];
+        editor.SelectedTile.SelectedKind = TileViewModel.Kinds.Single(k => k.Kind == ActionKind.Folder);
+        editor.SelectedTile.Label = "Guide";
+        var button = editor.SelectedTile.Def!;
+
+        editor.AddChildWebPageCommand.Execute(null);
+
+        var page = editor.Pages.Single(p => p.Page.Id == button.Nav).Page;
+        Assert.True(page.IsWeb);
+        Assert.Equal("Guide", page.Name);
+        Assert.Equal("stream", page.Parent);
+        Assert.False(editor.IsWebPage); // l'éditeur reste sur la page de la touche
+    }
+
+    [Fact]
     public void Edit_MarksDirty_AndUndoingByHandClearsIt()
     {
         var editor = NewEditor();

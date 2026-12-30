@@ -24,7 +24,7 @@ public sealed record DeckStatus(DeckState State, string? Port = null, DeckInfo? 
 public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actions, Func<ObsState>? obsState = null,
     Func<IReadOnlyDictionary<string, StatItem>>? stats = null, Func<TimerState>? timerState = null,
     Func<IReadOnlyDictionary<string, AudioApp>>? volumes = null, ScreenSleep? sleep = null, AutoPages? autoPages = null,
-    Func<NowPlaying?>? nowPlaying = null) : IAsyncDisposable
+    Func<NowPlaying?>? nowPlaying = null, Web.WebPages? web = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(3);
@@ -198,6 +198,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 SetAsleep(false); // l'appareil démarre allumé
                 autoPages?.Reset(null); // page affichée inconnue
                 link.EventReceived += frame => OnDeviceEvent(frame);
+                if (info.Proto == DeckClient.ProtocolVersion) web?.Attach(link, info);
                 PreferredPort = link.PortName;
                 WriteLog($"Appareil trouvé sur {link.PortName} (firmware {info.Fw})");
 
@@ -223,6 +224,10 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                     CancelJobs();
                     Interlocked.Exchange(ref _firmware, null)?.Done.TrySetException(new DeckException($"connexion perdue ({e.Message})"));
                     WriteLog($"Connexion perdue : {e.Message}");
+                }
+                finally
+                {
+                    web?.Detach();
                 }
             }
         }
@@ -253,6 +258,11 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 await ShowAutoPageAsync(client, ct);
             }
 
+            if (web is not null)
+            {
+                web.SetPaused(_screenOff);
+                web.Tick();
+            }
             if (info is not null) await SendLooksAsync(client, ct);
             if (info is { HasStats: true }) await SendStatsAsync(client, ct);
 
@@ -335,6 +345,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
         try
         {
             await client.ShowPageAsync(page, ct);
+            web?.DevicePage(page);
             WriteLog($"Page « {profile.FindPage(page)?.Name ?? page} » affichée");
         }
         catch (DeckException e) when (!client.Link.IsClosed)
@@ -429,6 +440,7 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
             await client.UploadAsync(DeviceBundle.ConfigPath, bundle.Config, ct: ct);
             await client.ReloadAsync(ct); // efface aussi les retours d'état et remet la luminosité du profil
             autoPages?.Reset(profile.StartPage);
+            web?.DevicePage(profile.StartPage);
             Interlocked.Exchange(ref _reapplySleep, 1);
             _sentLooks = [];
             _sentStats = [];
@@ -507,8 +519,18 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
                 break;
             case FrameType.Page:
                 sleep?.Touched();
-                if (DeckClient.FromJson<PageEvent>(frame.Payload) is { Page: { Length: > 0 } shown }) autoPages?.DevicePage(shown);
+                if (DeckClient.FromJson<PageEvent>(frame.Payload) is { Page: { Length: > 0 } shown })
+                {
+                    autoPages?.DevicePage(shown);
+                    web?.DevicePage(shown);
+                }
                 WriteLog($"Page : {DeckClient.Text(frame.Payload)}");
+                break;
+            case FrameType.WebEvent:
+                // Un geste sur la page web réveille l'écran ; pendant la veille, il ne fait rien d'autre
+                bool gesture = DeckClient.FromJson<WebEventKind>(frame.Payload) is { Ev: "tap" or "scroll" };
+                if (gesture) sleep?.Touched();
+                if (!gesture || !_screenOff) web?.OnEvent(frame.Payload);
                 break;
             case FrameType.Log:
                 WriteLog($"[appareil] {DeckClient.Text(frame.Payload)}");
@@ -549,6 +571,8 @@ public sealed class DeckService(Func<Profile> currentProfile, ActionRunner actio
     }
 
     private sealed record PageEvent(string? Page);
+
+    private sealed record WebEventKind(string? Ev);
 
     private void SetAsleep(bool asleep)
     {

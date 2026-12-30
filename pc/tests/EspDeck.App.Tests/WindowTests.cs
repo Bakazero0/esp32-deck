@@ -447,6 +447,36 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
+    public Task WebPage_ShowsAddressAndZoom_InsteadOfTiles() => Run((window, vm) =>
+    {
+        vm.Editor!.AddWebPageCommand.Execute(null);
+        Settle();
+        Assert.True(Named<Border>(window, "WebPreview").IsVisible);
+        Assert.True(Named<StackPanel>(window, "WebSettings").IsVisible);
+        Assert.False(Named<ItemsControl>(window, "TileGrid").IsVisible);
+        Assert.False(Named<Button>(window, "WebLoginButton").IsEffectivelyEnabled);
+
+        var box = Named<TextBox>(window, "WebUrlBox");
+        box.Focus();
+        window.KeyTextInput("maxroll.gg/wow-forever/class-guides/warrior-leveling-guide");
+        Named<ComboBox>(window, "WebZoomBox").SelectedItem = 125;
+        Settle();
+        Assert.Equal(125, vm.Editor.WebZoom);
+        Assert.True(Named<Button>(window, "WebLoginButton").IsEffectivelyEnabled);
+        Shot(window, "41-page-web");
+
+        vm.CommitCommand.Execute(null);
+        var saved = new ProfileStore(_folder).Load().Pages.Single(p => p.IsWeb).Web!;
+        Assert.Equal("maxroll.gg/wow-forever/class-guides/warrior-leveling-guide", saved.Url);
+        Assert.Equal(1.25, saved.Zoom);
+
+        vm.Editor.ShowPage("stream"); // retour à une page de touches
+        Settle();
+        Assert.False(Named<Border>(window, "WebPreview").IsVisible);
+        Assert.True(Named<ItemsControl>(window, "TileGrid").IsVisible);
+    });
+
+    [Fact]
     public Task TypingLabel_UpdatesTile_AndCommitSaves() => Run((window, vm) =>
     {
         Click(window, Tile(window, 0));

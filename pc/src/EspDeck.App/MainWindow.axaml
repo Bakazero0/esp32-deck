@@ -273,6 +273,7 @@
                       <MenuFlyout Placement="BottomEdgeAlignedRight">
                         <MenuItem Header="Page de touches" Click="OnAddPage" />
                         <MenuItem Header="Page de statistiques" Click="OnAddStatsPage" />
+                        <MenuItem x:Name="AddWebPageItem" Header="Page web" Click="OnAddWebPage" />
                       </MenuFlyout>
                     </Button.Flyout>
                   </Button>
@@ -395,6 +396,17 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <!-- Page web : sur l'appareil, l'image de la page remplace tout l'écran -->
+                <Border x:Name="WebPreview" Grid.Row="3" Margin="16,0" Background="#1c2027" BorderBrush="#2a2f38" BorderThickness="2" CornerRadius="14"
+                        IsVisible="{Binding Editor.IsWebPage, FallbackValue=False}">
+                  <StackPanel VerticalAlignment="Center" Spacing="14" Margin="24,0">
+                    <TextBlock Text="Page web" FontSize="22" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding Editor.WebUrl, FallbackValue=''}" FontSize="15" Foreground="#5aa9ff" TextAlignment="Center"
+                               TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                    <TextBlock FontSize="15" Foreground="{StaticResource TextMuted}" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="Sur l'appareil, la page occupe tout l'écran : glissez pour la faire défiler, touchez pour cliquer, appui long pour revenir aux touches." />
+                  </StackPanel>
+                </Border>
                 <ItemsControl x:Name="TileGrid" Grid.Row="3" ItemsSource="{Binding Editor.Tiles}" Margin="16,0"
                               IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}">
                   <ItemsControl.ItemsPanel>
@@ -443,6 +455,26 @@
             </Border>
           </Viewbox>
 
+          <StackPanel x:Name="WebSettings" Grid.Row="2" Spacing="8" MaxWidth="600" IsVisible="{Binding Editor.IsWebPage, FallbackValue=False}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBox x:Name="WebUrlBox" Text="{Binding Editor.WebUrl, FallbackValue=''}" PlaceholderText="Adresse de la page, par exemple maxroll.gg/…" />
+              <ComboBox x:Name="WebZoomBox" Grid.Column="1" Margin="8,0,0,0" ItemsSource="{x:Static app:EditorViewModel.WebZooms}"
+                        SelectedItem="{Binding Editor.WebZoom, FallbackValue=100}" ToolTip.Tip="Taille du texte sur l'appareil">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="x:Int32">
+                    <TextBlock Text="{Binding StringFormat='{}{0} %'}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+            <TextBlock Classes="error" Text="{Binding Editor.WebUrlError, FallbackValue=''}" IsVisible="{Binding Editor.HasWebUrlError, FallbackValue=False}" />
+            <Grid ColumnDefinitions="Auto,*">
+              <Button x:Name="WebLoginButton" Content="Se connecter au site…" Click="OnWebLogin" IsEnabled="{Binding Editor.CanLoginWeb, FallbackValue=False}"
+                      ToolTip.Tip="Ouvre la page dans Edge, pour s'y connecter ou accepter ses cookies" />
+              <TextBlock Grid.Column="1" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0"
+                         Text="La page est affichée par Microsoft Edge, sans fenêtre. Les publicités sont bloquées." />
+            </Grid>
+          </StackPanel>
           <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center" IsVisible="{Binding Editor.IsStatsPage, FallbackValue=False}"
                      Text="Sur l'appareil, glissez le doigt vers la gauche ou la droite pour passer d'une page principale à l'autre." />
           <TextBlock Grid.Row="2" Classes="muted" TextAlignment="Center" IsVisible="{Binding Editor.IsButtonPage, FallbackValue=True}"

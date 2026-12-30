@@ -2,6 +2,16 @@
 
 Les titres donnent la version du logiciel. Le firmware a son propre numéro, indiqué dans chaque section.
 
+## 0.10.0
+
+### Logiciel
+
+- Pages web : une page de l'appareil peut afficher une page internet, par exemple un guide de jeu à garder sous les yeux (menu « + Ajouter » → « Page web », ou « Nouvelle page web » sur une touche dossier). En arrivant sur la page, l'appareil attend 3 secondes (ou un toucher sur « Afficher maintenant ») avant de l'afficher : on peut glisser vers la page suivante sans l'ouvrir. Elle occupe alors tout l'écran : glisser fait défiler, toucher clique, un appui long revient aux touches. La page est ouverte par Microsoft Edge, sans fenêtre, en version mobile ; les publicités et leurs vidéos sont bloquées. L'adresse et la taille du texte (75 à 150 %) se règlent sous l'aperçu ; « Se connecter au site… » ouvre la page dans Edge pour s'y connecter ou accepter ses cookies, une fois pour toutes. Seul ce qui change à l'écran est envoyé : un défilement ne coûte que la bande découverte. Demande le firmware 0.7.0.
+
+### Firmware 0.7.0
+
+- Pages web : affichage des images envoyées par le PC (JPEG entier, ou mise à jour partielle avec décalage et bandes) et renvoi des gestes (commandes WEB_SHOW, WEB_FRAME, événement WEB_EVENT).
+
 ## 0.9.3
 
 ### Logiciel

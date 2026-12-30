@@ -16,6 +16,10 @@ void showDiagScreen(bool on);  // mire de diagnostic : bandes de couleur et cibl
 bool setClock(const uint8_t *json, size_t len);  // SET_CLOCK : horloge plein écran, false si JSON invalide
 void setConnected(bool connected);
 
+bool currentIsWeb();  // la page affichée est une page web
+void webExited();
+void webReady();  // le PC envoie la page : compte à rebours avant de l'afficher     // la page web a été quittée par un appui long
+
 String configSha();  // SHA-256 de /config.json, vide si absente
 
 }  // namespace ui

@@ -70,12 +70,13 @@ public sealed class DeviceBundle
             Pages: profile.Pages.Select(page => new DevicePage(
                 page.Id, page.Name, string.IsNullOrEmpty(page.Parent) ? null : page.Parent,
                 page.Buttons
-                    .Where(b => !page.IsStats && b.Pos >= 0 && b.Pos < slots)
+                    .Where(b => page.HasButtons && b.Pos >= 0 && b.Pos < slots)
                     .OrderBy(b => b.Pos)
                     .Select(b => new DeviceButton(b.Pos, b.Id, b.Label, IconFile(b.Icon, b.IconColor),
                         string.IsNullOrEmpty(b.Nav) ? null : b.Nav))
                     .ToList(),
-                page.Stats?.Take(StatsBoard.MaxStats).Select(id => new DeviceStat(id, StatsBoard.NameOf(id))).ToList()))
+                page.Stats?.Take(StatsBoard.MaxStats).Select(id => new DeviceStat(id, StatsBoard.NameOf(id))).ToList(),
+                page.IsWeb ? true : null))
                 .ToList());
 
         files[ConfigPath] = JsonSerializer.SerializeToUtf8Bytes(config, Json);
@@ -89,7 +90,8 @@ public sealed class DeviceBundle
 
     private sealed record DeviceConfig(int Version, string Grid, int Brightness, string StartPage, List<DevicePage> Pages);
 
-    private sealed record DevicePage(string Id, string Name, string? Parent, List<DeviceButton> Buttons, List<DeviceStat>? Stats);
+    /// <param name="Web">Page web : l'appareil affiche les images envoyées par le PC (absent pour les autres pages).</param>
+    private sealed record DevicePage(string Id, string Name, string? Parent, List<DeviceButton> Buttons, List<DeviceStat>? Stats, bool? Web);
 
     private sealed record DeviceStat(string Id, string Name);
 

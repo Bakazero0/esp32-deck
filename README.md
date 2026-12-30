@@ -16,6 +16,7 @@ Présentation du projet : **[deck.fevaldes.fr](https://deck.fevaldes.fr)**
 - **Piloter OBS Studio** : scènes, enregistrement, direct, sources audio, caméra virtuelle. Les touches suivent l'état réel : scène active en bleu, enregistrement en rouge avec sa durée, micro coupé.
 - **Agir sur Twitch** : marqueur, clip, message dans le chat, pub, titre et catégorie.
 - **Suivre son stream** sur une page de statistiques : durée et débit d'OBS, spectateurs, dernier follow et dernier sub Twitch.
+- **Garder une page web sous les yeux**, un guide de jeu par exemple : elle s'affiche sur tout l'écran, défile au doigt et se clique, sans les publicités. Un appui long ramène aux touches.
 - **Afficher un minuteur dans OBS** : ajouter 5, 10, 15 ou 30 minutes d'une touche, format au choix (hh:mm:ss…).
 - **Enchaîner plusieurs actions** sur une touche, et en mettre une deuxième sur l'appui long.
 - **Organiser** ses touches en pages et en dossiers, avec une grille de 4×3 ou 3×3.
@@ -76,7 +77,7 @@ dotnet run --project pc/src/EspDeck.App
 
 ## Vos données
 
-Le profil et les icônes sont dans `%APPDATA%\EspDeck`. Le mot de passe d'OBS y est chiffré avec votre compte Windows. La carte ne reçoit que l'apparence des touches : les actions restent sur le PC.
+Le profil et les icônes sont dans `%APPDATA%\EspDeck`. Le mot de passe d'OBS y est chiffré avec votre compte Windows. La carte ne reçoit que l'apparence des touches : les actions restent sur le PC. Les pages web sont ouvertes par Microsoft Edge avec un profil à part (`%APPDATA%\EspDeck\navigateur`) : vos connexions aux sites y restent, sans toucher à votre Edge habituel.
 
 Au premier lancement, le logiciel demande s'il peut envoyer un **signal anonyme d'utilisation**, une fois par jour, pour que SOSMika sache combien de personnes s'en servent. Ce signal contient seulement un numéro tiré au hasard à l'installation et les versions du logiciel, de Windows et du firmware de la carte ; aucune adresse IP n'est gardée. Sans accord, rien n'est envoyé. Le choix se change dans le menu **•••** → **Envoyer un signal anonyme d'utilisation**, et le désactiver efface le numéro.
 

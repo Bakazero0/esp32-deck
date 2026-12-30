@@ -137,6 +137,8 @@
       <StackPanel Orientation="Horizontal" Spacing="8">
         <Button Content="Ouvrir" Click="OnOpenNavTarget" IsEnabled="{Binding HasNavTarget}" />
         <Button Content="Nouvelle sous-page" Click="OnAddChildPage" />
+        <Button x:Name="AddChildWebButton" Content="Nouvelle page web" Click="OnAddChildWebPage"
+                ToolTip.Tip="Page web ouverte par ce dossier ; sur l'appareil, un appui long sur la page y ramène" />
       </StackPanel>
     </StackPanel>
 

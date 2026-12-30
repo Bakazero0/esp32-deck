@@ -29,6 +29,8 @@ enum Type : uint8_t {
   OTA_CHUNK = 0x31,
   OTA_END = 0x32,
   OTA_ABORT = 0x33,
+  WEB_SHOW = 0x40,   // {"show":true|false}
+  WEB_FRAME = 0x41,  // binaire, sans reponse : u16 id, u32 taille, u32 position, donnees JPEG
 
   // appareil -> PC
   INFO = 0x81,
@@ -38,6 +40,7 @@ enum Type : uint8_t {
   DIAG_INFO = 0x85,
   BUTTON = 0x90,
   PAGE = 0x91,
+  WEB_EVENT = 0x92,  // {"ev":"shown"|"tap"|"scroll"|"exit",...}
   LOG = 0x9F,
 };
 

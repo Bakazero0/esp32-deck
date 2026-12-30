@@ -17,6 +17,7 @@ using EspDeck.Core.Sync;
 using EspDeck.Core.Timers;
 using EspDeck.Core.Twitch;
 using EspDeck.Core.Updates;
+using EspDeck.Core.Web;
 
 namespace EspDeck.App;
 
@@ -105,9 +106,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _audio = PlatformServices.CreateAudioMixer() is { } mixer ? new AudioLevels(mixer) : null;
         _actions = new ActionRunner(PlatformServices.CreateInputSimulator(), PlatformServices.CreateWindowActivator(), _obs, Timer, _twitch, _audio);
         _autoPages = new AutoPages(_foreground);
+        _web = new WebPages(() => _profile, Path.Combine(_store.Folder, "navigateur"),
+                            message => Dispatcher.UIThread.Post(() => AddLog(message)));
         _deck = new DeckService(() => _profile, _actions, () => _obs.State, CurrentStats, () => Timer.State,
                                 _audio is null ? null : () => _audio.Levels, _sleep, _autoPages,
-                                () => _playing);
+                                () => _playing, _web);
         _deck.SleepChanged += _ => Dispatcher.UIThread.Post(ShowSleep);
         _twitch.StateChanged += state => Dispatcher.UIThread.Post(() => ShowTwitch(state));
         _twitch.Log += message => Dispatcher.UIThread.Post(() => AddLog(message));
@@ -179,6 +182,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             // arrêt du logiciel
         }
+    }
+
+    // --- Pages web ---
+
+    private readonly WebPages _web;
+
+    /// <summary>Ouvre Edge sur la page pour s'y connecter ; les pages web de l'appareil attendent <paramref name="done"/>.</summary>
+    public async Task WebLoginAsync(string url, Task done)
+    {
+        if (!_web.Available)
+        {
+            AddLog("Microsoft Edge est introuvable : impossible d'ouvrir la page");
+            return;
+        }
+        AddLog($"Connexion au site : {url}");
+        if (!await _web.LoginAsync(url, done)) AddLog("La fenêtre d'Edge ne s'est pas ouverte");
     }
 
     // --- Lancement avec Windows ---
@@ -634,6 +653,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         _statsTimer.Stop();
         _countdownTick.Stop();
         await _deck.DisposeAsync();
+        await _web.DisposeAsync();
         await _obs.DisposeAsync();
         await _twitch.DisposeAsync();
     }

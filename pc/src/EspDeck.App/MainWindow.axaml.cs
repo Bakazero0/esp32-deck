@@ -234,6 +234,21 @@ public partial class MainWindow : Window
 
     private void OnAddStatsPage(object? sender, RoutedEventArgs e) => Editor?.AddStatsPageCommand.Execute(null);
 
+    private void OnAddWebPage(object? sender, RoutedEventArgs e) => Editor?.AddWebPageCommand.Execute(null);
+
+    /// <summary>Fenêtre d'Edge sur la page, le temps de s'y connecter : les pages de l'appareil attendent.</summary>
+    private async void OnWebLogin(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not { } vm || Editor?.WebAddress is not { } url) return;
+        var done = new TaskCompletionSource();
+        var login = vm.WebLoginAsync(url, done.Task);
+        await MessageDialog.ShowAsync(this, "Se connecter au site",
+            "Une fenêtre de Microsoft Edge s'ouvre sur la page. Connectez-vous au site, ou acceptez ses cookies, puis cliquez sur « Terminé » : " +
+            "la fenêtre se fermera et la page reviendra sur l'appareil, connectée.", "Terminé");
+        done.TrySetResult();
+        await login;
+    }
+
     private void OnAddPage(object? sender, RoutedEventArgs e)
     {
         Editor?.AddPageCommand.Execute(null);
